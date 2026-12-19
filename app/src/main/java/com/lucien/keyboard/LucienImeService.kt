@@ -43,7 +43,9 @@ class LucienImeService : InputMethodService() {
     }
 
     private fun buildKeyboard(): View {
-        val transparency = Prefs.get(this, "opacity", 80).coerceIn(20, 95)
+        val panelOpacity = Prefs.get(this, "panel_opacity", 95).coerceIn(85, 100)
+        val keyOpacity = Prefs.get(this, "key_opacity", 92).coerceIn(80, 100)
+        val keyRadius = Prefs.get(this, "key_radius", 15).coerceIn(10, 22)
         val widthPercent = Prefs.get(this, "width", 100).coerceIn(60, 100)
         val heightPercent = Prefs.get(this, "height", 100).coerceIn(85, 120)
         val mode = Prefs.mode(this)
@@ -53,7 +55,7 @@ class LucienImeService : InputMethodService() {
         val panelWidth = (resources.displayMetrics.widthPixels * widthPercent / 100f).toInt()
 
         val frame = FrameLayout(this).apply {
-            setBackgroundColor(Color.TRANSPARENT)
+            background = panelBackground(panelOpacity)
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT
@@ -69,7 +71,7 @@ class LucienImeService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(5), dp(7), dp(5), dp(7))
-            background = glassBackground(transparency)
+            setBackgroundColor(Color.TRANSPARENT)
             layoutParams = FrameLayout.LayoutParams(
                 panelWidth,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -101,7 +103,7 @@ class LucienImeService : InputMethodService() {
                     setTextColor(Color.rgb(29, 34, 43))
                     gravity = Gravity.CENTER
                     includeFontPadding = false
-                    background = keyBackground()
+                    background = keyBackground(keyOpacity, keyRadius)
                     elevation = dp(1).toFloat()
                     isClickable = true
                     if (label == "⌫") {
@@ -148,22 +150,23 @@ class LucienImeService : InputMethodService() {
         return frame
     }
 
-    private fun glassBackground(transparency: Int) = GradientDrawable().apply {
-        val alpha = ((100 - transparency) * 2.0f + 35).toInt().coerceIn(45, 95)
-        setColor(Color.argb(alpha, 238, 243, 252))
-        cornerRadius = 24 * resources.displayMetrics.density
+    private fun panelBackground(opacity: Int) = GradientDrawable().apply {
+        val alpha = (opacity * 255 / 100).coerceIn(217, 255)
+        setColor(Color.argb(alpha, 235, 241, 250))
+        cornerRadius = 27 * resources.displayMetrics.density
         setStroke(
             (1 * resources.displayMetrics.density).toInt().coerceAtLeast(1),
-            Color.argb(145, 255, 255, 255)
+            Color.argb(210, 255, 255, 255)
         )
     }
 
-    private fun keyBackground() = GradientDrawable().apply {
-        setColor(Color.argb(178, 250, 252, 255))
-        cornerRadius = 11 * resources.displayMetrics.density
+    private fun keyBackground(opacity: Int, radius: Int) = GradientDrawable().apply {
+        val alpha = (opacity * 255 / 100).coerceIn(204, 255)
+        setColor(Color.argb(alpha, 252, 253, 255))
+        cornerRadius = radius * resources.displayMetrics.density
         setStroke(
             (1 * resources.displayMetrics.density).toInt().coerceAtLeast(1),
-            Color.argb(115, 255, 255, 255)
+            Color.argb(175, 255, 255, 255)
         )
     }
 
