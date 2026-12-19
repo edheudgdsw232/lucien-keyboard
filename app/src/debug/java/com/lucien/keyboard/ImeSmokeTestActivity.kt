@@ -50,10 +50,18 @@ class ImeSmokeTestActivity : Activity() {
         ))
         setContentView(root)
         edit.requestFocus()
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
         window.decorView.postDelayed({
-            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
-                .showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT)
+            imm.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT)
         }, 700L)
+        // After the first capture, switch modes and force the IME to rebuild itself.
+        window.decorView.postDelayed({
+            Prefs.setFloating(this, true)
+            imm.hideSoftInputFromWindow(edit.windowToken, 0)
+            window.decorView.postDelayed({
+                imm.showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT)
+            }, 500L)
+        }, 4500L)
     }
 
     private lateinit var edit: EditText
