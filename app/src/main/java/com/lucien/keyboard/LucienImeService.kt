@@ -1,17 +1,20 @@
 package com.lucien.keyboard
 
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.os.Handler
-import android.os.Looper
 
 class LucienImeService : InputMethodService() {
     private val deleteHandler = Handler(Looper.getMainLooper())
@@ -21,16 +24,51 @@ class LucienImeService : InputMethodService() {
         override fun run() {
             if (!deleting) return
             deleteOnce()
-            deleteHandler.postDelayed(this, 48L)
+            deleteHandler.postDelayed(this, 42L)
         }
     }
 
-    override fun onCreateInputView(): View = buildKeyboard()
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
-    // Re-read saved preferences every time the keyboard is opened so slider changes
-    // made in Settings are applied immediately on the next keyboard opening.
-    override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
+    private fun blurAvailable(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        val manager = getSystemService(WindowManager::class.java) ?: return false
+        return manager.isCrossWindowBlurEnabled
+    }
+
+    /**
+     * Ask Android to blur the apps behind the IME window.
+     * This is real system window blur, not a blurred bitmap or a fake translucent tint.
+     * Devices/system builds that disable cross-window blur fall back to a more opaque glass.
+     */
+    private fun applyGlassWindow() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val imeWindow = window?.window ?: return
+        val blurOn = blurAvailable()
+        val radius = Prefs.get(this, "blur_radius", 38).coerceIn(0, 60)
+        if (blurOn && radius > 0) {
+            imeWindow.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            imeWindow.setBackgroundBlurRadius(dp(radius))
+            imeWindow.setDimAmount(0f)
+            imeWindow.setBackgroundDrawable(ColorDrawable(Color.argb(78, 222, 233, 249)))
+        } else {
+            imeWindow.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            imeWindow.setBackgroundBlurRadius(0)
+            imeWindow.setDimAmount(0f)
+            imeWindow.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        }
+    }
+
+    override fun onCreateInputView(): View {
+        applyGlassWindow()
+        return buildKeyboard()
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        applyGlassWindow()
+        // Rebuild only when the keyboard is shown, so changes made in Settings are applied.
         setInputView(buildKeyboard())
     }
 
@@ -46,19 +84,18 @@ class LucienImeService : InputMethodService() {
     }
 
     private fun buildKeyboard(): View {
-        val panelOpacity = Prefs.get(this, "panel_opacity", 98).coerceIn(85, 100)
-        val keyOpacity = Prefs.get(this, "key_opacity", 97).coerceIn(80, 100)
-        val keyRadius = Prefs.get(this, "key_radius", 18).coerceIn(10, 24)
+        val blurOn = blurAvailable() &&
+            Prefs.get(this, "blur_radius", 38).coerceIn(0, 60) > 0
+        val panelOpacity = Prefs.get(this, "panel_opacity", 62).coerceIn(45, 95)
+        val keyOpacity = Prefs.get(this, "key_opacity", 94).coerceIn(78, 100)
+        val keyRadius = Prefs.get(this, "key_radius", 13).coerceIn(8, 20)
         val widthPercent = Prefs.get(this, "width", 100).coerceIn(60, 100)
-        val heightPercent = Prefs.get(this, "height", 90).coerceIn(70, 130)
+        val heightPercent = Prefs.get(this, "height", 95).coerceIn(75, 125)
         val mode = Prefs.mode(this)
         val density = resources.displayMetrics.density
-        fun dp(value: Int) = (value * density).toInt()
 
-        // Shorter keycaps: reduce the previous 42dp base by about 14%.
-        val keyHeight = dp((40f * heightPercent / 100f).toInt().coerceIn(28, 52))
-        // One-handed layouts use a genuinely narrower panel, not a full-width
-        // translucent frame with the keys merely shifted to one side.
+        // Wider, lower keycaps: the shape is a rounded rectangle, not a pill.
+        val keyHeight = dp((38f * heightPercent / 100f).toInt().coerceIn(29, 48))
         val modeWidthFactor = if (mode == "full") 1f else 0.82f
         val panelWidth = (resources.displayMetrics.widthPixels *
             widthPercent / 100f * modeWidthFactor).toInt()
@@ -80,8 +117,10 @@ class LucienImeService : InputMethodService() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(5), dp(6), dp(5), dp(6))
-            background = panelBackground(panelOpacity)
+            setPadding(dp(4), dp(5), dp(4), dp(5))
+            // If system blur is unavailable, use a stronger tint rather than exposing
+            // crisp app icons through the keyboard.
+            background = panelBackground(if (blurOn) panelOpacity else maxOf(panelOpacity, 91))
             layoutParams = FrameLayout.LayoutParams(
                 panelWidth,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -127,14 +166,14 @@ class LucienImeService : InputMethodService() {
                         when (event.actionMasked) {
                             MotionEvent.ACTION_DOWN -> {
                                 view.animate().cancel()
-                                view.animate().scaleX(0.96f).scaleY(0.94f)
-                                    .alpha(0.88f).setDuration(55L).start()
+                                view.animate().scaleX(0.97f).scaleY(0.95f)
+                                    .alpha(0.82f).setDuration(45L).start()
                                 Haptics.perform(this@LucienImeService)
                                 if (label == "⌫") {
                                     deleting = true
                                     deleteOnce()
                                     deleteHandler.removeCallbacks(repeatDelete)
-                                    deleteHandler.postDelayed(repeatDelete, 340L)
+                                    deleteHandler.postDelayed(repeatDelete, 300L)
                                 } else {
                                     press(label)
                                 }
@@ -144,14 +183,14 @@ class LucienImeService : InputMethodService() {
                                 if (label == "⌫") stopContinuousDelete()
                                 view.animate().cancel()
                                 view.animate().scaleX(1f).scaleY(1f)
-                                    .alpha(1f).setDuration(75L).start()
+                                    .alpha(1f).setDuration(65L).start()
                                 true
                             }
                             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_OUTSIDE -> {
                                 if (label == "⌫") stopContinuousDelete()
                                 view.animate().cancel()
                                 view.animate().scaleX(1f).scaleY(1f)
-                                    .alpha(1f).setDuration(60L).start()
+                                    .alpha(1f).setDuration(55L).start()
                                 true
                             }
                             else -> true
@@ -166,12 +205,12 @@ class LucienImeService : InputMethodService() {
                     else -> 1f
                 }
                 val keyParams = LinearLayout.LayoutParams(0, keyHeight, weight)
-                keyParams.setMargins(dp(2), dp(3), dp(2), dp(3))
+                keyParams.setMargins(dp(2), dp(2), dp(2), dp(2))
                 line.addView(key, keyParams)
             }
             panel.addView(line, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                keyHeight + dp(6)
+                keyHeight + dp(4)
             ))
         }
 
@@ -180,22 +219,23 @@ class LucienImeService : InputMethodService() {
     }
 
     private fun panelBackground(opacity: Int) = GradientDrawable().apply {
-        val alpha = (opacity * 255 / 100).coerceIn(217, 255)
-        setColor(Color.argb(alpha, 235, 241, 250))
-        cornerRadius = 27 * resources.displayMetrics.density
+        val alpha = (opacity * 255 / 100).coerceIn(0, 255)
+        setColor(Color.argb(alpha, 224, 233, 247))
+        cornerRadius = 25 * resources.displayMetrics.density
         setStroke(
             (1 * resources.displayMetrics.density).toInt().coerceAtLeast(1),
-            Color.argb(210, 255, 255, 255)
+            Color.argb(190, 255, 255, 255)
         )
     }
 
     private fun keyBackground(opacity: Int, radius: Int) = GradientDrawable().apply {
-        val alpha = (opacity * 255 / 100).coerceIn(204, 255)
+        val alpha = (opacity * 255 / 100).coerceIn(0, 255)
         setColor(Color.argb(alpha, 252, 253, 255))
+        // Keep the radius proportional to key height so the keycaps stay rectangular.
         cornerRadius = radius * resources.displayMetrics.density
         setStroke(
             (1 * resources.displayMetrics.density).toInt().coerceAtLeast(1),
-            Color.argb(175, 255, 255, 255)
+            Color.argb(155, 255, 255, 255)
         )
     }
 

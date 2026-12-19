@@ -25,7 +25,7 @@ class SettingsActivity : Activity() {
             setTextColor(Color.rgb(25, 42, 65))
         })
         content.addView(TextView(this).apply {
-            text = "GLASS · OnePlus Ace 6T · Version 0.6.1"
+            text = "LIQUID GLASS · OnePlus Ace 6T · Version 0.7.0"
             textSize = 13f
             setTextColor(Color.rgb(83, 105, 130))
             setPadding(0, dp(4), 0, dp(18))
@@ -39,13 +39,13 @@ class SettingsActivity : Activity() {
         }
 
         section(content, "外观与尺寸")
-        slider(content, "键盘背景不透明度", "panel_opacity", 85, 100, 98, "%")
-        slider(content, "按键不透明度", "key_opacity", 80, 100, 97, "%")
-        slider(content, "按键圆角", "key_radius", 10, 24, 18, " dp")
-        slider(content, "键盘宽度", "width", 50, 100, 100, "%")
-        slider(content, "键盘高度", "height", 70, 130, 90, "%")
+        slider(content, "玻璃背景透明度", "panel_opacity", 45, 95, 62, "%")
+        slider(content, "按键不透明度", "key_opacity", 78, 100, 94, "%")
+        slider(content, "按键圆角", "key_radius", 8, 20, 13, " dp")
+        slider(content, "键盘宽度", "width", 60, 100, 100, "%")
+        slider(content, "键盘高度", "height", 75, 125, 95, "%")
 
-        section(content, "键盘布局")
+        slider(content, "背景模糊强度", "blur_radius", 0, 60, 38, " dp")\n\n        section(content, "键盘布局")
         val modes = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
         listOf("full" to "全宽", "left" to "左手", "right" to "右手").forEach { (value, label) ->
             val radio = RadioButton(this).apply {
