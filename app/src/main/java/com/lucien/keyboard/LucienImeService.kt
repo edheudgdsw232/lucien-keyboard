@@ -26,6 +26,11 @@ class LucienImeService : InputMethodService() {
     private val deleteHandler = Handler(Looper.getMainLooper())
     private var deleting = false
     private var candidateRow: LinearLayout? = null
+    private var candidateScroller: HorizontalScrollView? = null
+    private var candidateWords: List<String> = emptyList()
+    private var renderedCandidateCount = 0
+    private var serviceDestroyed = false
+    private var dictionaryLoadFailed = false
     private var keyboardPanel: LinearLayout? = null
     private var rootFrame: FrameLayout? = null
     private var floating = false
@@ -103,6 +108,25 @@ class LucienImeService : InputMethodService() {
         }
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        // Parse and index the bundled dictionary once, off the UI thread.
+        if (!PinyinEngine.isReady) {
+            Thread({
+                val result = runCatching {
+                    PinyinEngine.load(assets.open("pinyin_simp.dict.yaml").bufferedReader(Charsets.UTF_8))
+                }
+                spaceHandler.post {
+                    if (!serviceDestroyed) {
+                        dictionaryLoadFailed = result.isFailure
+                        result.exceptionOrNull()?.let { android.util.Log.e("LucienKeyboard", "Pinyin dictionary load failed", it) }
+                        if (Prefs.language(this) == "zh" && candidateRow != null) refreshCandidates()
+                    }
+                }
+            }, "Lucien-Pinyin-Dictionary").start()
+        }
+    }
+
     override fun onCreateInputView(): View {
         syncLanguageFromSubtype(inputMethodManager.currentInputMethodSubtype)
         applyGlassWindow()
@@ -126,6 +150,9 @@ class LucienImeService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        serviceDestroyed = true
+        candidateScroller = null
+        candidateRow = null
         stopContinuousDelete()
         deleteHandler.removeCallbacksAndMessages(null)
         spaceLongPressTask?.let { spaceHandler.removeCallbacks(it) }
@@ -201,6 +228,13 @@ class LucienImeService : InputMethodService() {
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             ))
+        }
+        candidateScroller = candidateScroll
+        candidateScroll.setOnScrollChangeListener { view, x, _, _, _ ->
+            if (view === candidateScroller && renderedCandidateCount < candidateWords.size &&
+                suggestions.width - candidateScroll.width - x <= dp(120)) {
+                appendCandidatePage()
+            }
         }
         panel.addView(candidateScroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(34)
@@ -394,14 +428,36 @@ class LucienImeService : InputMethodService() {
     private fun refreshCandidates() {
         val row = candidateRow ?: return
         row.removeAllViews()
+        candidateWords = emptyList()
+        renderedCandidateCount = 0
+        candidateScroller?.scrollTo(0, 0)
         val language = Prefs.language(this)
-        val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
-        val prefix = if (language == "zh") pinyinBuffer else before.takeLastWhile { it.isLetter() }
-        val suggestions = if (prefix.isNotEmpty()) {
-            if (language == "zh") PinyinEngine.suggest(prefix, 30)
+        val prefix = if (language == "zh") pinyinBuffer else {
+            val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+            before.takeLastWhile { it.isLetter() }
+        }
+        if (prefix.isEmpty()) return
+        if (language == "zh" && !PinyinEngine.isReady) {
+            row.addView(TextView(this).apply {
+                text = if (dictionaryLoadFailed) "拼音词库加载失败" else "正在加载拼音词库…"
+                textSize = 13f
+                setPadding(dp(10), 0, dp(10), 0)
+                gravity = Gravity.CENTER_VERTICAL
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)))
+            return
+        }
+        candidateWords = if (language == "zh") PinyinEngine.suggest(prefix, Int.MAX_VALUE)
             else LocalPredictor.suggest(this, prefix, 3, language)
-        } else emptyList()
-        suggestions.forEach { word ->
+        appendCandidatePage()
+    }
+
+    private fun appendCandidatePage() {
+        val row = candidateRow ?: return
+        // Render candidates in batches so long syllable lists remain smooth.
+        // Swiping near the right edge loads the next batch automatically.
+        val end = minOf(renderedCandidateCount + 36, candidateWords.size)
+        while (renderedCandidateCount < end) {
+            val word = candidateWords[renderedCandidateCount++]
             val item = TextView(this).apply {
                 text = word
                 textSize = 14f
