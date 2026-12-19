@@ -26,6 +26,13 @@ object Prefs {
         c.getSharedPreferences(FILE, 0).edit().putBoolean("floating_mode", enabled).apply()
     }
 
+    fun language(c: Context) =
+        c.getSharedPreferences(FILE, 0).getString("language", "en") ?: "en"
+
+    fun setLanguage(c: Context, value: String) {
+        c.getSharedPreferences(FILE, 0).edit().putString("language", value).apply()
+    }
+
     fun predictionsEnabled(c: Context) =
         c.getSharedPreferences(FILE, 0).getBoolean("predictions_enabled", true)
 
