@@ -31,6 +31,8 @@ class LucienImeService : InputMethodService() {
     private var startTranslationX = 0f
     private var startTranslationY = 0f
     private var panelScale = 1f
+    private var pinyinBuffer = ""
+    private var symbolsPage = 0
 
     private val repeatDelete = object : Runnable {
         override fun run() {
@@ -72,6 +74,8 @@ class LucienImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        pinyinBuffer = ""
+        symbolsPage = 0
         applyGlassWindow()
         setInputView(buildKeyboard())
     }
@@ -97,6 +101,7 @@ class LucienImeService : InputMethodService() {
         val widthPercent = Prefs.get(this, "width", 100).coerceIn(60, 100)
         val heightPercent = Prefs.get(this, "height", 95).coerceIn(75, 125)
         val mode = Prefs.mode(this)
+        val language = Prefs.language(this)
 
         val keyHeight = dp((36f * heightPercent / 100f).toInt().coerceIn(29, 47))
         val modeWidthFactor = when (mode) { "left", "right" -> 0.82f; else -> 1f }
@@ -186,11 +191,21 @@ class LucienImeService : InputMethodService() {
             ))
         }
 
-        val rows = listOf(
+        val rows = if (symbolsPage == 1) listOf(
+            listOf("1","2","3","4","5","6","7","8","9","0"),
+            listOf("@","#","$","%","&","-","+","(",")","/"),
+            listOf("=","*","\"","' ",":",";","!","?","⌫"),
+            listOf("ABC","☺",",","English",".","↵")
+        ) else if (symbolsPage == 2) listOf(
+            listOf("😀","😂","🥰","😍","😊","😭","👍","❤️","🎉","🙏"),
+            listOf("😎","🤔","😅","😘","👏","🔥","✨","💯","🥳","🙌"),
+            listOf("😉","😴","🤝","💡","📚","✈️","🌍","💬","⌫"),
+            listOf("ABC","?123","☺","English",".","↵")
+        ) else listOf(
             listOf("q","w","e","r","t","y","u","i","o","p"),
             listOf("a","s","d","f","g","h","j","k","l"),
             listOf("⇧","z","x","c","v","b","n","m","⌫"),
-            listOf("?123",",","☺","English",".","↵")
+            listOf("?123",",","☺", when(language) { "fr" -> "Français"; "zh" -> "拼音"; else -> "English" },".","↵")
         )
 
         rows.forEach { row ->
@@ -253,9 +268,10 @@ class LucienImeService : InputMethodService() {
                     }
                 }
                 val weight = when (label) {
-                    "English" -> 3.8f
+                    "English", "Français", "拼音" -> 3.8f
                     "?123", "↵", "⇧", "⌫" -> 1.35f
                     "☺" -> 1.15f
+                    "ABC" -> 1.2f
                     else -> 1f
                 }
                 val params = LinearLayout.LayoutParams(0, keyHeight, weight)
@@ -323,15 +339,14 @@ class LucienImeService : InputMethodService() {
     private fun refreshCandidates() {
         val row = candidateRow ?: return
         row.removeAllViews()
+        val language = Prefs.language(this)
         val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
-        val prefix = before.takeLastWhile { it.isLetter() }
-        val suggestions = if (prefix.length >= 2) {
-            LocalPredictor.suggest(this, prefix, 3)
-        } else {
-            LocalPredictor.topWords(this, 3)
-        }
-        val shown = suggestions.ifEmpty { listOf("Teaching", "Teacher", "Thanks") }
-        shown.forEach { word ->
+        val prefix = if (language == "zh") pinyinBuffer else before.takeLastWhile { it.isLetter() }
+        val suggestions = if (prefix.isNotEmpty()) {
+            if (language == "zh") PinyinEngine.suggest(prefix, 5)
+            else LocalPredictor.suggest(this, prefix, 3, language)
+        } else emptyList()
+        suggestions.forEach { word ->
             val item = TextView(this).apply {
                 text = word
                 textSize = 13f
@@ -358,17 +373,23 @@ class LucienImeService : InputMethodService() {
 
     private fun applySuggestion(word: String) {
         val connection = currentInputConnection ?: return
-        val before = connection.getTextBeforeCursor(64, 0)?.toString().orEmpty()
-        val prefix = before.takeLastWhile { it.isLetter() }
-        if (prefix.isNotEmpty()) connection.deleteSurroundingText(prefix.length, 0)
-        connection.commitText(word, 1)
+        if (Prefs.language(this) == "zh") {
+            connection.finishComposingText()
+            connection.commitText(word, 1)
+            pinyinBuffer = ""
+        } else {
+            val before = connection.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+            val prefix = before.takeLastWhile { it.isLetter() }
+            if (prefix.isNotEmpty()) connection.deleteSurroundingText(prefix.length, 0)
+            connection.commitText(word, 1)
+        }
         refreshCandidates()
     }
 
     private fun learnCurrentWord() {
         val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
         val word = before.trimEnd().takeLastWhile { it.isLetter() }.lowercase()
-        if (word.length >= 2) LocalPredictor.learn(this, word)
+        if (word.length >= 2) LocalPredictor.learn(this, word, Prefs.language(this))
     }
 
     private fun panelBackground(opacity: Int) = GradientDrawable().apply {
@@ -391,7 +412,14 @@ class LucienImeService : InputMethodService() {
     }
 
     private fun deleteOnce() {
-        currentInputConnection?.deleteSurroundingText(1, 0)
+        val connection = currentInputConnection
+        if (Prefs.language(this) == "zh" && pinyinBuffer.isNotEmpty()) {
+            pinyinBuffer = pinyinBuffer.dropLast(1)
+            if (pinyinBuffer.isEmpty()) connection?.finishComposingText()
+            else connection?.setComposingText(pinyinBuffer, 1)
+        } else {
+            connection?.deleteSurroundingText(1, 0)
+        }
         refreshCandidates()
     }
 
@@ -404,16 +432,52 @@ class LucienImeService : InputMethodService() {
         val connection = currentInputConnection ?: return
         when (key) {
             "↵" -> {
+                if (Prefs.language(this) == "zh" && pinyinBuffer.isNotEmpty()) {
+                    val best = PinyinEngine.suggest(pinyinBuffer, 1).firstOrNull()
+                    if (best != null) connection.commitText(best, 1) else connection.finishComposingText()
+                    pinyinBuffer = ""
+                }
                 val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
                 if (action != null && action != EditorInfo.IME_ACTION_NONE &&
                     action != EditorInfo.IME_ACTION_UNSPECIFIED) connection.performEditorAction(action)
                 else connection.commitText("\n", 1)
             }
-            "English" -> { learnCurrentWord(); connection.commitText(" ", 1) }
-            "⇧", "?123" -> { }
-            "☺" -> connection.commitText("😊", 1)
-            ".", "," -> { learnCurrentWord(); connection.commitText(key, 1) }
-            else -> connection.commitText(key, 1)
+            "English", "Français", "拼音" -> {
+                if (pinyinBuffer.isEmpty()) {
+                    val next = when (Prefs.language(this)) { "en" -> "fr"; "fr" -> "zh"; else -> "en" }
+                    Prefs.setLanguage(this, next)
+                    symbolsPage = 0
+                    setInputView(buildKeyboard())
+                    return
+                }
+                if (Prefs.language(this) == "zh" && pinyinBuffer.isNotEmpty()) {
+                    val best = PinyinEngine.suggest(pinyinBuffer, 1).firstOrNull()
+                    if (best != null) connection.commitText(best, 1)
+                    else { connection.finishComposingText(); connection.commitText(" ", 1) }
+                    pinyinBuffer = ""
+                } else {
+                    learnCurrentWord()
+                    connection.commitText(" ", 1)
+                }
+            }
+            "?123" -> { symbolsPage = 1; setInputView(buildKeyboard()) }
+            "☺" -> { symbolsPage = if (symbolsPage == 2) 0 else 2; setInputView(buildKeyboard()) }
+            "ABC" -> { symbolsPage = 0; setInputView(buildKeyboard()) }
+            "⇧" -> { }
+            ".", ",", "!", "?", ":", ";", "'", "\" ", "@", "#", "$", "%", "&", "-", "+", "(", ")", "/", "=", "*" -> {
+                if (Prefs.language(this) == "zh" && pinyinBuffer.isNotEmpty()) {
+                    val best = PinyinEngine.suggest(pinyinBuffer, 1).firstOrNull()
+                    if (best != null) connection.commitText(best + key, 1)
+                    else { connection.finishComposingText(); connection.commitText(key, 1) }
+                    pinyinBuffer = ""
+                } else { learnCurrentWord(); connection.commitText(key, 1) }
+            }
+            else -> {
+                if (Prefs.language(this) == "zh" && key.length == 1 && key[0].isLetter()) {
+                    pinyinBuffer += key.lowercase()
+                    connection.setComposingText(pinyinBuffer, 1)
+                } else connection.commitText(key, 1)
+            }
         }
         refreshCandidates()
     }
