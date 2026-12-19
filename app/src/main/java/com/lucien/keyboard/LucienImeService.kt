@@ -371,7 +371,7 @@ class LucienImeService : InputMethodService() {
         val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
         val prefix = if (language == "zh") pinyinBuffer else before.takeLastWhile { it.isLetter() }
         val suggestions = if (prefix.isNotEmpty()) {
-            if (language == "zh") PinyinEngine.suggest(prefix, 5)
+            if (language == "zh") PinyinEngine.suggest(prefix, 30)
             else LocalPredictor.suggest(this, prefix, 3, language)
         } else emptyList()
         suggestions.forEach { word ->
