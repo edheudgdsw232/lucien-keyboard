@@ -40,6 +40,7 @@ class SettingsActivity : Activity() {
 
         section(content, "外观与尺寸")
         slider(content, "玻璃背景透明度", "panel_opacity", 25, 95, 48, "%")
+        slider(content, "背景模糊强度（固定键盘）", "blur_radius", 0, 80, 48, " dp")
         slider(content, "按键不透明度", "key_opacity", 35, 100, 62, "%")
         slider(content, "按键圆角", "key_radius", 8, 24, 15, " dp")
         slider(content, "键盘宽度", "width", 60, 100, 100, "%")
