@@ -4,12 +4,16 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
 
 class SettingsActivity : Activity() {
+    private val night: Boolean get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    private fun tone(light: Int, dark: Int) = if (night) dark else light
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(if (night) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar)
         super.onCreate(savedInstanceState)
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
@@ -17,17 +21,17 @@ class SettingsActivity : Activity() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(26), dp(22), dp(28))
-            setBackgroundColor(Color.rgb(241, 246, 253))
+            setBackgroundColor(tone(Color.rgb(241, 246, 253), Color.rgb(22, 27, 36)))
         }
         content.addView(TextView(this).apply {
             text = "Lucien Keyboard"
             textSize = 29f
-            setTextColor(Color.rgb(25, 42, 65))
+            setTextColor(tone(Color.rgb(25, 42, 65), Color.rgb(234, 241, 251)))
         })
         content.addView(TextView(this).apply {
-            text = "LIQUID GLASS · OnePlus Ace 6T · Version 0.12.0"
+            text = "LIQUID GLASS · Version 0.14.0"
             textSize = 13f
-            setTextColor(Color.rgb(83, 105, 130))
+            setTextColor(tone(Color.rgb(83, 105, 130), Color.rgb(165, 184, 206)))
             setPadding(0, dp(4), 0, dp(18))
         })
 
@@ -48,7 +52,7 @@ class SettingsActivity : Activity() {
 
         section(content, "键盘模式")
         val floatingSwitch = Switch(this).apply {
-            text = "启用悬浮键盘（键盘顶部也可快速切换）"
+            text = "自由悬浮键盘（顶部可切换固定／悬浮）"
             isChecked = Prefs.isFloating(this@SettingsActivity)
             setOnCheckedChangeListener { _, checked ->
                 Prefs.setFloating(this@SettingsActivity, checked)
@@ -66,6 +70,17 @@ class SettingsActivity : Activity() {
             radio.setOnClickListener { Prefs.setMode(this@SettingsActivity, value) }
         }
         content.addView(modes)
+        content.addView(TextView(this).apply {
+            text = "以上单手布局仅适用于固定模式。外观自动跟随系统深色模式。"
+            textSize = 13f
+            setTextColor(tone(Color.rgb(90, 105, 122), Color.rgb(175, 190, 210)))
+        })
+        actionButton(content, "重置悬浮位置和缩放") {
+            Prefs.set(this, "float_x", 500)
+            Prefs.set(this, "float_y", 950)
+            Prefs.set(this, "float_scale", 100)
+            Toast.makeText(this, "已重置，下次打开键盘时生效", Toast.LENGTH_SHORT).show()
+        }
 
         section(content, "输入语言")
         actionButton(content, "切换输入语言（系统输入法选择）") {
@@ -74,7 +89,7 @@ class SettingsActivity : Activity() {
         content.addView(TextView(this).apply {
             text = "请选择 Lucien Keyboard 的英语、法语或中文子类型。选择后，空格键标签和实际输入语言将同步。"
             textSize = 13f
-            setTextColor(Color.rgb(90, 105, 122))
+            setTextColor(tone(Color.rgb(90, 105, 122), Color.rgb(175, 190, 210)))
             setPadding(0, dp(5), 0, dp(8))
         })
 
@@ -90,7 +105,7 @@ class SettingsActivity : Activity() {
         content.addView(TextView(this).apply {
             text = "个人词频仅保存在本机应用私有存储中。输入英语或法语单词后按空格或标点，键盘会学习该词；输入字母后才显示匹配候选。拼音模式使用本地离线词库（Android Pinyin IME / Rime pinyin-simp，Apache-2.0 授权）。不会上传你的输入内容。"
             textSize = 13f
-            setTextColor(Color.rgb(90, 105, 122))
+            setTextColor(tone(Color.rgb(90, 105, 122), Color.rgb(175, 190, 210)))
             setPadding(0, dp(5), 0, dp(8))
         })
 
@@ -109,7 +124,7 @@ class SettingsActivity : Activity() {
         content.addView(TextView(this).apply {
             text = "反馈手感"
             textSize = 15f
-            setTextColor(Color.rgb(50, 68, 88))
+            setTextColor(tone(Color.rgb(50, 68, 88), Color.rgb(220, 230, 245)))
             setPadding(0, dp(10), 0, dp(4))
         })
         val styles = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
@@ -134,9 +149,9 @@ class SettingsActivity : Activity() {
         }
 
         content.addView(TextView(this).apply {
-            text = "悬浮模式可在此处开启或关闭；悬浮状态下拖动顶部把手移动，双指在把手区域缩放。固定与悬浮模式共用同一玻璃面板。语言切换：短按空格正常输入空格，长按空格打开系统输入法选择器，再选择 Lucien Keyboard 对应的英语、法语或简体中文。中文拼音优先匹配完整音节，候选支持左右滑动并自动加载更多。不同 Android 厂商对输入法窗口的定位和缩放有系统限制，最终以 Ace 6T 真机测试为准。修改尺寸后重新调出键盘即可应用。"
+            text = "拖动顶部横线可在屏幕可用区域内移动悬浮键盘，松手后保存位置；双指在把手区域缩放。点击顶部固定／悬浮按钮可随时切换。按键松手时输入，滑到其他按键可提前纠正，长按空格打开语言选择。中文支持全拼、简拼、混合拼音和可滑动候选。不同 Android 厂商对输入法窗口有系统限制，请以真机测试为准。修改尺寸后重新调出键盘即可应用。"
             textSize = 13f
-            setTextColor(Color.rgb(90, 105, 122))
+            setTextColor(tone(Color.rgb(90, 105, 122), Color.rgb(175, 190, 210)))
             setPadding(0, dp(18), 0, dp(12))
         })
         setContentView(ScrollView(this).apply { addView(content) })
@@ -146,7 +161,7 @@ class SettingsActivity : Activity() {
         root.addView(TextView(this).apply {
             text = title
             textSize = 19f
-            setTextColor(Color.rgb(25, 55, 88))
+            setTextColor(tone(Color.rgb(25, 55, 88), Color.rgb(235, 241, 249)))
             setPadding(0, 22, 0, 6)
         })
     }
@@ -161,7 +176,7 @@ class SettingsActivity : Activity() {
     private fun slider(root: LinearLayout, title: String, key: String, min: Int, max: Int, default: Int, suffix: String) {
         val heading = TextView(this).apply {
             textSize = 15f
-            setTextColor(Color.rgb(50, 68, 88))
+            setTextColor(tone(Color.rgb(50, 68, 88), Color.rgb(220, 230, 245)))
         }
         val seek = SeekBar(this).apply {
             this.max = max - min
