@@ -162,9 +162,9 @@ class LucienImeService : InputMethodService() {
             clipToPadding = false
             clipChildren = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            addView(suggestions, HorizontalScrollView.LayoutParams(
-                HorizontalScrollView.LayoutParams.WRAP_CONTENT,
-                HorizontalScrollView.LayoutParams.MATCH_PARENT
+            addView(suggestions, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
             ))
         }
         panel.addView(candidateScroll, LinearLayout.LayoutParams(
