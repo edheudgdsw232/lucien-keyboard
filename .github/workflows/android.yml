@@ -34,8 +34,7 @@ jobs:
             sleep 3
             mkdir -p emulator-output
             adb exec-out screencap -p > emulator-output/right-mode.png
-            adb shell input tap 540 760
-            sleep 2
+            sleep 4
             adb exec-out screencap -p > emulator-output/floating-mode.png
             adb logcat -d -t 4000 > emulator-output/logcat.txt
       - name: Upload APK and emulator evidence
