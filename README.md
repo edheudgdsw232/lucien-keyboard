@@ -2,27 +2,31 @@
 
 Liquid-glass Android keyboard for OnePlus Ace 6T.
 
-## Version 0.10.0 — multilingual foundation
+## Version 0.11.0 — input experience overhaul
 
-- English and French offline word suggestions and on-device word-frequency learning.
-- Simplified Chinese 26-key Pinyin input with an offline starter candidate lexicon.
-- Candidate strip stays empty until the user begins typing; no default popular-word suggestions.
-- Language can be changed in Settings or by tapping the spacebar language label.
-- Number/symbol page and emoji page, with a dedicated emoji key.
-- Keeps the existing Liquid Glass styling, floating mode, resize gestures and haptic settings.
-- Learned words remain in app-private local preferences. No network permission or remote dictionary service is used.
+- Short-press the language-labeled spacebar to insert a real space.
+- Long-press the spacebar to choose English, French or Simplified Chinese Pinyin.
+- Simplified floating controls: removed the extra floating arrow button and the diagonal resize arrow from the handle. Floating mode remains configurable in Settings; pinch resizing remains available.
+- Candidate suggestions use a horizontally scrollable row.
+- Chinese Pinyin has an expanded offline phrase lexicon for common whole-word and conversational phrase candidates, including continuous input such as `xihuanni` → `喜欢你`.
+- Keeps emoji, numbers, punctuation, enter, delete and existing Liquid Glass styling.
+- English and French offline word suggestions and local word-frequency learning remain available.
 
-## Important scope note
+## Chinese input scope
 
-The Chinese Pinyin dictionary in this build is a compact starter lexicon, not yet a full-scale Gboard-equivalent dictionary. It supports basic 26-key composition and candidate selection; phrase prediction, tone/context ranking, broad vocabulary coverage, swipe input, cloud sync and voice input are not included yet. English/French suggestions are completion candidates, not full autocorrect.
+This release improves phrase candidates using a bundled local lexicon. It is not yet a full Gboard-equivalent Pinyin engine: broad dictionary coverage, robust automatic syllable segmentation, context ranking, cloud sync, swipe input and voice input are not included. A full Rime/librime integration is a possible later engineering milestone because it requires native Android/NDK/JNI integration and bundled runtime dependencies.
 
-## Build
+## Privacy
 
-GitHub Actions builds a debug APK on every push to `main`.
+Learned English/French word frequencies are stored locally in app-private preferences. The bundled Pinyin lexicon is offline. No network permission or remote dictionary service is used.
 
-Open **Actions → Build Lucien Keyboard APK → latest successful run → Artifacts → Lucien-Keyboard-0.10-APK**.
+## Build and download
 
-Install the APK on Android and enable/select Lucien Keyboard in system input settings.
+GitHub Actions builds a debug APK on pushes to `main`.
+
+Open **Actions → Build Lucien Keyboard APK → latest successful run → Artifacts → Lucien-Keyboard-0.11-APK**.
+
+Install the APK on Android, then enable and select Lucien Keyboard in system input settings.
 
 ## Notes
 
