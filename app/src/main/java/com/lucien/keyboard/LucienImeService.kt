@@ -44,7 +44,7 @@ class LucienImeService : InputMethodService() {
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            setGravity(Gravity.CENTER)
             setPadding(dp(6), dp(8), dp(6), dp(8))
             background = glassBackground(opacity)
             layoutParams = FrameLayout.LayoutParams(
