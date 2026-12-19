@@ -1,0 +1,10 @@
+
+Gong Chen <chen.sst@gmail.com> : (Apache License version 2.0)
+  pinyin_simp.schema.yaml
+
+Derived from Android Pinyin IME : (Apache License version 2.0)
+  pinyin_simp.dict.yaml
+
+Source: https://github.com/rime/rime-pinyin-simp/blob/master/pinyin_simp.dict.yaml
+Upstream dictionary blob: 6f2e996d2792416cb7f41bb49967a1dec7060c92
+Bundled dictionary content is unmodified; Lucien Keyboard indexes it at runtime.
