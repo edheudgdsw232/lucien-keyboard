@@ -13,11 +13,12 @@ import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.InputMethodSubtype
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.app.AlertDialog
 import kotlin.math.max
 import kotlin.math.min
 
@@ -72,13 +73,45 @@ class LucienImeService : InputMethodService() {
         }
     }
 
+    private val inputMethodManager: InputMethodManager
+        get() = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+
+    // Android's selected subtype is the source of truth. A saved preference
+    // must never override a language chosen through the system IME picker.
+    @Suppress("DEPRECATION")
+    private fun syncLanguageFromSubtype(subtype: InputMethodSubtype?): Boolean {
+        if (subtype == null) return false
+        val locale = subtype.languageTag.ifBlank { subtype.locale }
+        val language = when (locale.substringBefore('-').substringBefore('_').lowercase()) {
+            "zh" -> "zh"
+            "fr" -> "fr"
+            "en" -> "en"
+            else -> return false
+        }
+        if (Prefs.language(this) == language) return false
+        if (pinyinBuffer.isNotEmpty()) currentInputConnection?.finishComposingText()
+        pinyinBuffer = ""
+        symbolsPage = 0
+        Prefs.setLanguage(this, language)
+        return true
+    }
+
+    override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype) {
+        super.onCurrentInputMethodSubtypeChanged(newSubtype)
+        if (syncLanguageFromSubtype(newSubtype) && isInputViewShown && rootFrame != null) {
+            setInputView(buildKeyboard())
+        }
+    }
+
     override fun onCreateInputView(): View {
+        syncLanguageFromSubtype(inputMethodManager.currentInputMethodSubtype)
         applyGlassWindow()
         return buildKeyboard()
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        syncLanguageFromSubtype(inputMethodManager.currentInputMethodSubtype)
         pinyinBuffer = ""
         symbolsPage = 0
         applyGlassWindow()
@@ -87,6 +120,8 @@ class LucienImeService : InputMethodService() {
 
     override fun onFinishInputView(finishingInput: Boolean) {
         stopContinuousDelete()
+        spaceLongPressTask?.let { spaceHandler.removeCallbacks(it) }
+        spaceLongPressTask = null
         super.onFinishInputView(finishingInput)
     }
 
@@ -351,17 +386,9 @@ class LucienImeService : InputMethodService() {
         label == "English" || label == "Français" || label == "拼音"
 
     private fun showLanguagePicker() {
-        val values = arrayOf("English", "Français", "简体中文拼音")
-        val codes = arrayOf("en", "fr", "zh")
-        AlertDialog.Builder(this)
-            .setTitle("切换输入语言")
-            .setItems(values) { _, which ->
-                Prefs.setLanguage(this, codes[which])
-                pinyinBuffer = ""
-                symbolsPage = 0
-                setInputView(buildKeyboard())
-            }
-            .show()
+        // Use the system picker rather than an IME-owned activity dialog;
+        // selecting a Lucien subtype now drives both UI and text composition.
+        inputMethodManager.showInputMethodPicker()
     }
 
     private fun refreshCandidates() {
@@ -434,8 +461,8 @@ class LucienImeService : InputMethodService() {
         val connection = currentInputConnection
         if (Prefs.language(this) == "zh" && pinyinBuffer.isNotEmpty()) {
             pinyinBuffer = pinyinBuffer.dropLast(1)
+            connection?.setComposingText(pinyinBuffer, 1)
             if (pinyinBuffer.isEmpty()) connection?.finishComposingText()
-            else connection?.setComposingText(pinyinBuffer, 1)
         } else {
             connection?.deleteSurroundingText(1, 0)
         }
