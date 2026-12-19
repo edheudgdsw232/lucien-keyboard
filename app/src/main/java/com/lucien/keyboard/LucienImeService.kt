@@ -25,9 +25,14 @@ class LucienImeService : InputMethodService() {
         }
     }
 
-    // Build the keyboard once per input-view lifecycle. Do not rebuild it on every
-    // onStartInputView callback: that causes avoidable layout work and visible lag.
     override fun onCreateInputView(): View = buildKeyboard()
+
+    // Re-read saved preferences every time the keyboard is opened so slider changes
+    // made in Settings are applied immediately on the next keyboard opening.
+    override fun onStartInputView(info: android.view.inputmethod.EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        setInputView(buildKeyboard())
+    }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         stopContinuousDelete()
@@ -45,13 +50,13 @@ class LucienImeService : InputMethodService() {
         val keyOpacity = Prefs.get(this, "key_opacity", 97).coerceIn(80, 100)
         val keyRadius = Prefs.get(this, "key_radius", 18).coerceIn(10, 24)
         val widthPercent = Prefs.get(this, "width", 100).coerceIn(60, 100)
-        val heightPercent = Prefs.get(this, "height", 90).coerceIn(80, 110)
+        val heightPercent = Prefs.get(this, "height", 90).coerceIn(70, 130)
         val mode = Prefs.mode(this)
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
 
         // Shorter keycaps: reduce the previous 42dp base by about 14%.
-        val keyHeight = dp((36f * heightPercent / 100f).toInt().coerceIn(30, 40))
+        val keyHeight = dp((40f * heightPercent / 100f).toInt().coerceIn(28, 52))
         // One-handed layouts use a genuinely narrower panel, not a full-width
         // translucent frame with the keys merely shifted to one side.
         val modeWidthFactor = if (mode == "full") 1f else 0.82f
