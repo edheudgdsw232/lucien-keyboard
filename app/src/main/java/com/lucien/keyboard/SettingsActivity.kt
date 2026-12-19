@@ -67,9 +67,24 @@ class SettingsActivity : Activity() {
         }
         content.addView(modes)
 
-        section(content, "智能英文预测")
+        section(content, "输入语言")
+        val languageModes = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+        listOf("en" to "English · 英语", "fr" to "Français · 法语", "zh" to "简体中文 · 拼音 26 键").forEach { (value, label) ->
+            val radio = RadioButton(this).apply {
+                text = label
+                isChecked = Prefs.language(this@SettingsActivity) == value
+            }
+            languageModes.addView(radio)
+            radio.setOnClickListener {
+                Prefs.setLanguage(this@SettingsActivity, value)
+                Toast.makeText(this@SettingsActivity, "语言已切换，请重新调出键盘", Toast.LENGTH_SHORT).show()
+            }
+        }
+        content.addView(languageModes)
+
+        section(content, "智能词语预测")
         val predictionSwitch = Switch(this).apply {
-            text = "显示英文候选词"
+            text = "显示智能候选词（英语／法语）"
             isChecked = Prefs.predictionsEnabled(this@SettingsActivity)
             setOnCheckedChangeListener { _, checked ->
                 Prefs.setPredictionsEnabled(this@SettingsActivity, checked)
@@ -77,7 +92,7 @@ class SettingsActivity : Activity() {
         }
         content.addView(predictionSwitch)
         content.addView(TextView(this).apply {
-            text = "个人词频仅保存在本机应用私有存储中。输入英文单词后按空格或标点，键盘会学习该词；输入至少两个字母后显示匹配候选。不会上传你的输入内容。"
+            text = "个人词频仅保存在本机应用私有存储中。输入英语或法语单词后按空格或标点，键盘会学习该词；输入字母后才显示匹配候选。拼音模式使用本地拼音词库。不会上传你的输入内容。"
             textSize = 13f
             setTextColor(Color.rgb(90, 105, 122))
             setPadding(0, dp(5), 0, dp(8))
