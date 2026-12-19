@@ -1,42 +1,107 @@
 package com.lucien.keyboard
+
 import android.app.Activity
-import android.os.Bundle
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.view.Gravity
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
 
-class SettingsActivity:Activity(){
- override fun onCreate(savedInstanceState:Bundle?){
-  super.onCreate(savedInstanceState)
-  val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(28,30,28,24)}
-  root.addView(TextView(this).apply{text="Lucien Keyboard";textSize=28f})
-  root.addView(TextView(this).apply{text="Glass · OnePlus Ace 6T";textSize=14f})
-  root.addView(Button(this).apply{text="启用输入法";setOnClickListener{startActivity(Intent("android.settings.INPUT_METHOD_SETTINGS"))}})
-  root.addView(Button(this).apply{text="选择输入法";setOnClickListener{(getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()}})
-  slider(root,"透明度","opacity",10,100,80)
-  slider(root,"键盘宽度","width",60,100,100)
-  slider(root,"键盘高度","height",70,150,100)
-  root.addView(TextView(this).apply{text="布局模式";textSize=18f})
-  val modes=RadioGroup(this).apply{orientation=RadioGroup.HORIZONTAL}
-  listOf("full" to "完整","left" to "左手","right" to "右手").forEach{pair->
-   val rb=RadioButton(this).apply{text=pair.second;isChecked=Prefs.mode(this@SettingsActivity)==pair.first}
-   modes.addView(rb);rb.setOnClickListener{Prefs.setMode(this@SettingsActivity,pair.first)}
-  }
-  root.addView(modes)
-  root.addView(TextView(this).apply{text="首版提供基础英文 QWERTY 输入。中文拼音、候选词、完整符号层和自由拖动将在后续版本加入。";textSize=13f})
-  setContentView(ScrollView(this).apply{addView(root)})
- }
- private fun slider(root:LinearLayout,title:String,key:String,min:Int,max:Int,def:Int){
-  root.addView(TextView(this).apply{text=title;textSize=17f})
-  val seek=SeekBar(this).apply{this.max=max-min;progress=Prefs.get(this@SettingsActivity,key,def).coerceIn(min,max)-min}
-  root.addView(seek)
-  val value=TextView(this).apply{text=(seek.progress+min).toString()}
-  root.addView(value)
-  seek.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
-   override fun onProgressChanged(s:SeekBar?,p:Int,user:Boolean){val v=p+min;value.text=v.toString();Prefs.set(this@SettingsActivity,key,v)}
-   override fun onStartTrackingTouch(s:SeekBar?){}
-   override fun onStopTrackingTouch(s:SeekBar?){}
-  })
- }
+class SettingsActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(26), dp(22), dp(28))
+            setBackgroundColor(Color.rgb(241, 246, 253))
+        }
+        content.addView(TextView(this).apply {
+            text = "Lucien Keyboard"
+            textSize = 28f
+            setTextColor(Color.rgb(25, 42, 65))
+        })
+        content.addView(TextView(this).apply {
+            text = "GLASS · OnePlus Ace 6T · Version 0.2"
+            textSize = 13f
+            setTextColor(Color.rgb(83, 105, 130))
+            setPadding(0, dp(4), 0, dp(18))
+        })
+
+        actionButton(content, "启用输入法") {
+            startActivity(Intent("android.settings.INPUT_METHOD_SETTINGS"))
+        }
+        actionButton(content, "选择 Lucien Keyboard") {
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+        }
+
+        section(content, "外观与尺寸")
+        slider(content, "玻璃透明度", "opacity", 20, 100, 80, "%")
+        slider(content, "键盘宽度", "width", 60, 100, 100, "%")
+        slider(content, "键盘高度", "height", 85, 155, 115, "%")
+
+        section(content, "键盘布局")
+        val modes = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
+        listOf("full" to "全宽", "left" to "左手", "right" to "右手").forEach { (value, label) ->
+            val radio = RadioButton(this).apply {
+                text = label
+                isChecked = Prefs.mode(this@SettingsActivity) == value
+            }
+            modes.addView(radio)
+            radio.setOnClickListener { Prefs.setMode(this@SettingsActivity, value) }
+        }
+        content.addView(modes)
+
+        content.addView(TextView(this).apply {
+            text = "设置会自动保存。切换到其他输入框再返回，即可应用最新尺寸和布局。\n\n当前版本提供基础英文 QWERTY 输入；中文拼音、候选词和完整符号层尚未实现。"
+            textSize = 13f
+            setTextColor(Color.rgb(90, 105, 122))
+            setPadding(0, dp(18), 0, dp(12))
+        })
+        setContentView(ScrollView(this).apply { addView(content) })
+    }
+
+    private fun section(root: LinearLayout, title: String) {
+        root.addView(TextView(this).apply {
+            text = title
+            textSize = 19f
+            setTextColor(Color.rgb(25, 55, 88))
+            setPadding(0, 22, 0, 6)
+        })
+    }
+
+    private fun actionButton(root: LinearLayout, label: String, action: () -> Unit) {
+        root.addView(Button(this).apply {
+            text = label
+            setOnClickListener { action() }
+        })
+    }
+
+    private fun slider(root: LinearLayout, title: String, key: String, min: Int, max: Int, default: Int, suffix: String) {
+        val heading = TextView(this).apply {
+            textSize = 15f
+            setTextColor(Color.rgb(50, 68, 88))
+        }
+        val seek = SeekBar(this).apply {
+            this.max = max - min
+            progress = Prefs.get(this@SettingsActivity, key, default).coerceIn(min, max) - min
+        }
+        fun updateLabel(value: Int) { heading.text = "$title：$value$suffix" }
+        updateLabel(seek.progress + min)
+        root.addView(heading)
+        root.addView(seek)
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val value = progress + min
+                updateLabel(value)
+                Prefs.set(this@SettingsActivity, key, value)
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) {}
+            override fun onStopTrackingTouch(bar: SeekBar?) {}
+        })
+    }
 }
