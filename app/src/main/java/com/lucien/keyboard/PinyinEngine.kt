@@ -1,8 +1,11 @@
 package com.lucien.keyboard
 
 /**
- * Compact offline starter lexicon for 26-key Hanyu Pinyin input.
- * It is deliberately local and can grow through later dictionary packs.
+ * Offline 26-key Pinyin phrase lexicon.
+ *
+ * This first phrase-aware release intentionally keeps the dictionary bundled
+ * and local. It handles common conversational phrases as a single candidate;
+ * a full Rime/librime engine integration remains a separate native build task.
  */
 object PinyinEngine {
     private val entries = listOf(
@@ -26,21 +29,104 @@ object PinyinEngine {
         "sa|撒","sai|赛","san|三","sang|桑","sao|扫","se|色","sen|森","sha|啥","shang|上","shao|少","she|社","shen|什","sheng|生","shi|是","shou|手","shu|书","shui|水","shuo|说","si|四","song|送","su|苏","suan|算","sui|岁","sun|孙","suo|所",
         "ta|他","tai|太","tan|谈","tang|堂","tao|套","te|特","teng|疼","ti|提","tian|天","tiao|条","ting|听","tong|同","tou|头","tu|图","tuan|团","tui|推","tun|吞","tuo|拖",
         "wa|哇","wai|外","wan|完","wang|王","wei|为","wen|问","wo|我","wode|我的","women|我们","wu|无",
-        "xi|西","xia|下","xian|先","xiang|想","xiao|小","xie|谢","xin|新","xing|行","xiong|熊","xiu|修","xu|需","xue|学","xuexi|学习","xuan|选",
+        "xi|西","xi|喜","xi|洗","xi|系","xia|下","xian|先","xiang|想","xiao|小","xie|谢","xin|新","xing|行","xiong|熊","xiu|修","xu|需","xue|学","xuexi|学习","xuan|选",
         "ya|呀","yan|言","yang|样","yao|要","ye|也","yi|一","yin|因","ying|应","yong|用","you|有","yu|于","yuan|元","yue|月","yun|云",
         "za|杂","zai|在","zan|咱","zao|早","ze|则","zei|贼","zen|怎","zeng|增","zha|查","zhai|摘","zhan|站","zhang|张","zhao|找","zhe|这","zhen|真","zheng|正","zhi|知","zhong|中","zhou|周","zhu|主","zhuan|转","zhuang|装","zhui|追","zhun|准","zhuo|桌","zi|字","zong|总","zou|走","zu|组","zuo|做"
-    )
-    private val words = entries.mapNotNull {
+    ).mapNotNull {
         val parts = it.split("|", limit = 2)
         if (parts.size == 2) parts[0] to parts[1] else null
     }
 
+    // Frequent whole-word/whole-phrase candidates for continuous Pinyin typing.
+    private val phrases = listOf(
+        "xihuanni" to "喜欢你",
+        "xihuanwo" to "喜欢我",
+        "xihuanta" to "喜欢他",
+        "xihuan" to "喜欢",
+        "woaini" to "我爱你",
+        "woaizhongguo" to "我爱中国",
+        "woxiangni" to "我想你",
+        "woxiangyao" to "我想要",
+        "woxiang" to "我想",
+        "woxiangwen" to "我想问",
+        "wode" to "我的",
+        "wodemen" to "我们的",
+        "women" to "我们",
+        "nimen" to "你们",
+        "nimenhao" to "你们好",
+        "nihao" to "你好",
+        "zaijian" to "再见",
+        "zaoan" to "早安",
+        "zaoshanghao" to "早上好",
+        "wanshanghao" to "晚上好",
+        "xiawuhao" to "下午好",
+        "xiexie" to "谢谢",
+        "xiexieni" to "谢谢你",
+        "duibuqi" to "对不起",
+        "meiguanxi" to "没关系",
+        "qingwen" to "请问",
+        "keyi" to "可以",
+        "bukeyi" to "不可以",
+        "wojuede" to "我觉得",
+        "wobuzhidao" to "我不知道",
+        "zhidao" to "知道",
+        "buzhidao" to "不知道",
+        "jintian" to "今天",
+        "mingtian" to "明天",
+        "zuotian" to "昨天",
+        "xianzai" to "现在",
+        "dengyixia" to "等一下",
+        "zenmeyang" to "怎么样",
+        "weishenme" to "为什么",
+        "yinwe i".replace(" ", "") to "因为",
+        "suoy i".replace(" ", "") to "所以",
+        "shihou" to "时候",
+        "shijian" to "时间",
+        "gongzuo" to "工作",
+        "shenghuo" to "生活",
+        "xuexi" to "学习",
+        "xuesheng" to "学生",
+        "jiaoshi" to "教师",
+        "jiaoxue" to "教学",
+        "shangke" to "上课",
+        "xiake" to "下课",
+        "yingyu" to "英语",
+        "zhongwen" to "中文",
+        "fayu" to "法语",
+        "faguo" to "法国",
+        "zhongguo" to "中国",
+        "touluz" to "图卢兹",
+        "nanchang" to "南昌",
+        "pengyou" to "朋友",
+        "haopengyou" to "好朋友",
+        "henha o".replace(" ", "") to "很好",
+        "feichang" to "非常",
+        "yidian" to "一点",
+        "duoshao" to "多少",
+        "zhege" to "这个",
+        "nage" to "那个",
+        "shenme" to "什么",
+        "nali" to "哪里",
+        "xianzai" to "现在",
+        "jiayou" to "加油"
+    )
+
     fun suggest(input: String, limit: Int = 6): List<String> {
         val p = input.lowercase().filter { it in 'a'..'z' }
         if (p.isEmpty()) return emptyList()
-        return words.filter { it.first.startsWith(p) || p.startsWith(it.first) }
-            .sortedWith(compareByDescending<Pair<String,String>> { it.first == p }
-                .thenByDescending { it.first.length })
-            .map { it.second }.distinct().take(limit)
+
+        val phraseMatches = phrases
+            .filter { it.first.startsWith(p) }
+            .sortedWith(compareByDescending<Pair<String, String>> { it.first == p }
+                .thenBy { it.first.length })
+            .map { it.second }
+
+        val syllableMatches = entries
+            .filter { it.first.startsWith(p) }
+            .sortedWith(compareByDescending<Pair<String, String>> { it.first == p }
+                .thenBy { it.second.length })
+            .map { it.second }
+
+        return (phraseMatches + syllableMatches).distinct().take(limit)
     }
 }
