@@ -25,7 +25,7 @@ class SettingsActivity : Activity() {
             setTextColor(Color.rgb(25, 42, 65))
         })
         content.addView(TextView(this).apply {
-            text = "LIQUID GLASS · OnePlus Ace 6T · Version 0.11.0"
+            text = "LIQUID GLASS · OnePlus Ace 6T · Version 0.11.1"
             textSize = 13f
             setTextColor(Color.rgb(83, 105, 130))
             setPadding(0, dp(4), 0, dp(18))
@@ -68,19 +68,15 @@ class SettingsActivity : Activity() {
         content.addView(modes)
 
         section(content, "输入语言")
-        val languageModes = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
-        listOf("en" to "English · 英语", "fr" to "Français · 法语", "zh" to "简体中文 · 拼音 26 键").forEach { (value, label) ->
-            val radio = RadioButton(this).apply {
-                text = label
-                isChecked = Prefs.language(this@SettingsActivity) == value
-            }
-            languageModes.addView(radio)
-            radio.setOnClickListener {
-                Prefs.setLanguage(this@SettingsActivity, value)
-                Toast.makeText(this@SettingsActivity, "语言已切换，请重新调出键盘", Toast.LENGTH_SHORT).show()
-            }
+        actionButton(content, "切换输入语言（系统输入法选择）") {
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
         }
-        content.addView(languageModes)
+        content.addView(TextView(this).apply {
+            text = "请选择 Lucien Keyboard 的英语、法语或中文子类型。选择后，空格键标签和实际输入语言将同步。"
+            textSize = 13f
+            setTextColor(Color.rgb(90, 105, 122))
+            setPadding(0, dp(5), 0, dp(8))
+        })
 
         section(content, "智能词语预测")
         val predictionSwitch = Switch(this).apply {
@@ -138,7 +134,7 @@ class SettingsActivity : Activity() {
         }
 
         content.addView(TextView(this).apply {
-            text = "悬浮模式可在此处开启或关闭；悬浮状态下拖动顶部把手移动，双指在把手区域缩放。固定与悬浮模式共用同一玻璃面板。语言切换：短按空格正常输入空格，长按空格选择 English、Français 或简体中文拼音。中文拼音候选支持左右滑动。不同 Android 厂商对输入法窗口的定位和缩放有系统限制，最终以 Ace 6T 真机测试为准。修改尺寸后重新调出键盘即可应用。"
+            text = "悬浮模式可在此处开启或关闭；悬浮状态下拖动顶部把手移动，双指在把手区域缩放。固定与悬浮模式共用同一玻璃面板。语言切换：短按空格正常输入空格，长按空格打开系统输入法选择器，再选择 Lucien Keyboard 对应的英语、法语或简体中文。中文拼音候选支持左右滑动。不同 Android 厂商对输入法窗口的定位和缩放有系统限制，最终以 Ace 6T 真机测试为准。修改尺寸后重新调出键盘即可应用。"
             textSize = 13f
             setTextColor(Color.rgb(90, 105, 122))
             setPadding(0, dp(18), 0, dp(12))
