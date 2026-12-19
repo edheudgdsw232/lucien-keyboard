@@ -36,7 +36,7 @@ class LucienImeService : InputMethodService() {
                 FrameLayout.LayoutParams.WRAP_CONTENT
             )
         }
-        val gravity = when (mode) {
+        val panelGravity = when (mode) {
             "left" -> Gravity.BOTTOM or Gravity.START
             "right" -> Gravity.BOTTOM or Gravity.END
             else -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
@@ -50,7 +50,7 @@ class LucienImeService : InputMethodService() {
             layoutParams = FrameLayout.LayoutParams(
                 panelWidth,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
-                gravity
+                panelGravity
             )
         }
 
@@ -64,7 +64,7 @@ class LucienImeService : InputMethodService() {
         rows.forEachIndexed { index, row ->
             val line = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
+                setGravity(Gravity.CENTER)
             }
             row.forEach { label ->
                 val special = label.length > 1 || label in listOf("⇧", "⌫", ",", "↵", ".")
@@ -76,7 +76,7 @@ class LucienImeService : InputMethodService() {
                         else -> 19f
                     }
                     setTextColor(Color.WHITE)
-                    gravity = Gravity.CENTER
+                    setGravity(Gravity.CENTER)
                     background = keyBackground(opacity)
                     elevation = dp(2).toFloat()
                     setOnClickListener { press(label) }
