@@ -2,14 +2,19 @@
 
 Liquid-glass Android keyboard for OnePlus Ace 6T.
 
-## Version 0.9.0
+## Version 0.10.0 — multilingual foundation
 
-- Fixed and floating keyboard modes with a unified single-surface glass treatment.
-- Floating keyboard drag handle and two-finger scaling (gesture area: top handle).
-- Offline English word suggestions and local word-frequency learning.
-- Personal word counts stay in the app's private preferences; no network permission is used.
-- Adjustable glass opacity, key opacity, key radius, keyboard width/height and haptics.
-- Long-press backspace repeat.
+- English and French offline word suggestions and on-device word-frequency learning.
+- Simplified Chinese 26-key Pinyin input with an offline starter candidate lexicon.
+- Candidate strip stays empty until the user begins typing; no default popular-word suggestions.
+- Language can be changed in Settings or by tapping the spacebar language label.
+- Number/symbol page and emoji page, with a dedicated emoji key.
+- Keeps the existing Liquid Glass styling, floating mode, resize gestures and haptic settings.
+- Learned words remain in app-private local preferences. No network permission or remote dictionary service is used.
+
+## Important scope note
+
+The Chinese Pinyin dictionary in this build is a compact starter lexicon, not yet a full-scale Gboard-equivalent dictionary. It supports basic 26-key composition and candidate selection; phrase prediction, tone/context ranking, broad vocabulary coverage, swipe input, cloud sync and voice input are not included yet. English/French suggestions are completion candidates, not full autocorrect.
 
 ## Build
 
