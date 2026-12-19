@@ -45,7 +45,9 @@ class SettingsActivity : Activity() {
         slider(content, "键盘宽度", "width", 60, 100, 100, "%")
         slider(content, "键盘高度", "height", 75, 125, 95, "%")
 
-        slider(content, "背景模糊强度", "blur_radius", 0, 60, 38, " dp")\n\n        section(content, "键盘布局")
+        slider(content, "背景模糊强度", "blur_radius", 0, 60, 38, " dp")
+
+        section(content, "键盘布局")
         val modes = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
         listOf("full" to "全宽", "left" to "左手", "right" to "右手").forEach { (value, label) ->
             val radio = RadioButton(this).apply {
