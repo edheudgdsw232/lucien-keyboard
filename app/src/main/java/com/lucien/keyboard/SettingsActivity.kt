@@ -29,7 +29,7 @@ class SettingsActivity : Activity() {
             setTextColor(tone(Color.rgb(25, 42, 65), Color.rgb(234, 241, 251)))
         })
         content.addView(TextView(this).apply {
-            text = "LIQUID GLASS · Version 0.14.0"
+            text = "LIQUID GLASS · Version 0.15.0"
             textSize = 13f
             setTextColor(tone(Color.rgb(83, 105, 130), Color.rgb(165, 184, 206)))
             setPadding(0, dp(4), 0, dp(18))
@@ -52,7 +52,7 @@ class SettingsActivity : Activity() {
 
         section(content, "键盘模式")
         val floatingSwitch = Switch(this).apply {
-            text = "自由悬浮键盘（顶部可切换固定／悬浮）"
+            text = "自由悬浮键盘"
             isChecked = Prefs.isFloating(this@SettingsActivity)
             setOnCheckedChangeListener { _, checked ->
                 Prefs.setFloating(this@SettingsActivity, checked)
@@ -149,7 +149,7 @@ class SettingsActivity : Activity() {
         }
 
         content.addView(TextView(this).apply {
-            text = "拖动顶部横线可在屏幕可用区域内移动悬浮键盘，松手后保存位置；双指在把手区域缩放。点击顶部固定／悬浮按钮可随时切换。按键松手时输入，滑到其他按键可提前纠正，长按空格打开语言选择。中文支持全拼、简拼、混合拼音和可滑动候选。不同 Android 厂商对输入法窗口有系统限制，请以真机测试为准。修改尺寸后重新调出键盘即可应用。"
+            text = "悬浮时从空格键按住并滑动可移动键盘，松手自动保存；双指从空格键开始捏合可缩放。短按空格正常输入，原地长按空格打开语言选择。固定／悬浮模式在此设置切换。没有候选时仅显示四行按键，有候选时顶部向上展开一行。按键松手时输入，滑到其他按键可提前纠正。中文支持全拼、简拼、混合拼音和可滑动候选。不同 Android 厂商对输入法窗口有系统限制，请以真机测试为准。修改尺寸后重新调出键盘即可应用。"
             textSize = 13f
             setTextColor(tone(Color.rgb(90, 105, 122), Color.rgb(175, 190, 210)))
             setPadding(0, dp(18), 0, dp(12))
