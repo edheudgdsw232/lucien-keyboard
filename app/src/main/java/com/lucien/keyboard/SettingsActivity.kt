@@ -21,11 +21,11 @@ class SettingsActivity : Activity() {
         }
         content.addView(TextView(this).apply {
             text = "Lucien Keyboard"
-            textSize = 28f
+            textSize = 29f
             setTextColor(Color.rgb(25, 42, 65))
         })
         content.addView(TextView(this).apply {
-            text = "LIQUID GLASS · OnePlus Ace 6T · Version 0.7.0"
+            text = "LIQUID GLASS · OnePlus Ace 6T · Version 0.8.0"
             textSize = 13f
             setTextColor(Color.rgb(83, 105, 130))
             setPadding(0, dp(4), 0, dp(18))
@@ -41,13 +41,21 @@ class SettingsActivity : Activity() {
         section(content, "外观与尺寸")
         slider(content, "玻璃背景透明度", "panel_opacity", 45, 95, 62, "%")
         slider(content, "按键不透明度", "key_opacity", 78, 100, 94, "%")
-        slider(content, "按键圆角", "key_radius", 8, 20, 13, " dp")
+        slider(content, "按键圆角", "key_radius", 8, 24, 15, " dp")
         slider(content, "键盘宽度", "width", 60, 100, 100, "%")
         slider(content, "键盘高度", "height", 75, 125, 95, "%")
-
         slider(content, "背景模糊强度", "blur_radius", 0, 60, 38, " dp")
 
-        section(content, "键盘布局")
+        section(content, "键盘模式")
+        val floatingSwitch = Switch(this).apply {
+            text = "启用悬浮键盘（键盘顶部也可快速切换）"
+            isChecked = Prefs.isFloating(this@SettingsActivity)
+            setOnCheckedChangeListener { _, checked ->
+                Prefs.setFloating(this@SettingsActivity, checked)
+            }
+        }
+        content.addView(floatingSwitch)
+
         val modes = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
         listOf("full" to "全宽", "left" to "左手", "right" to "右手").forEach { (value, label) ->
             val radio = RadioButton(this).apply {
@@ -59,27 +67,40 @@ class SettingsActivity : Activity() {
         }
         content.addView(modes)
 
+        section(content, "智能英文预测")
+        val predictionSwitch = Switch(this).apply {
+            text = "显示英文候选词"
+            isChecked = Prefs.predictionsEnabled(this@SettingsActivity)
+            setOnCheckedChangeListener { _, checked ->
+                Prefs.setPredictionsEnabled(this@SettingsActivity, checked)
+            }
+        }
+        content.addView(predictionSwitch)
+        content.addView(TextView(this).apply {
+            text = "个人词频仅保存在本机应用私有存储中。输入英文单词后按空格或标点，键盘会学习该词；输入至少两个字母后显示匹配候选。不会上传你的输入内容。"
+            textSize = 13f
+            setTextColor(Color.rgb(90, 105, 122))
+            setPadding(0, dp(5), 0, dp(8))
+        })
+
         section(content, "触觉反馈")
         val hapticsSwitch = Switch(this).apply {
             text = "开启按键震动"
-            textSize = 16f
             isChecked = Prefs.hapticsEnabled(this@SettingsActivity)
             setOnCheckedChangeListener { _, checked ->
                 Prefs.setHapticsEnabled(this@SettingsActivity, checked)
             }
         }
         content.addView(hapticsSwitch)
-
         slider(content, "震动强度", "haptic_intensity", 0, 100, 55, "%")
         slider(content, "震动时长", "haptic_duration", 5, 60, 18, " ms")
 
-        val styleLabel = TextView(this).apply {
+        content.addView(TextView(this).apply {
             text = "反馈手感"
             textSize = 15f
             setTextColor(Color.rgb(50, 68, 88))
             setPadding(0, dp(10), 0, dp(4))
-        }
-        content.addView(styleLabel)
+        })
         val styles = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
         listOf("soft" to "轻柔细腻", "standard" to "标准反馈", "crisp" to "清脆明显").forEach { (value, label) ->
             val radio = RadioButton(this).apply {
@@ -102,7 +123,7 @@ class SettingsActivity : Activity() {
         }
 
         content.addView(TextView(this).apply {
-            text = "提示：震动效果受手机马达和系统设置影响。部分设备不支持精细的振幅控制，但仍可提供基础震动。设置会自动保存。调整后返回聊天页面，重新调出键盘即可应用最新尺寸；高度调节范围已扩大。\n\n当前版本仍提供基础英文 QWERTY 输入；中文拼音、候选词和完整符号层尚未实现。"
+            text = "悬浮模式：点击键盘候选栏右侧按钮切换；拖动顶部把手移动；双指在把手区域缩放。不同 Android 厂商对输入法窗口的定位和缩放有系统限制，最终以 Ace 6T 真机测试为准。修改尺寸后重新调出键盘即可应用。"
             textSize = 13f
             setTextColor(Color.rgb(90, 105, 122))
             setPadding(0, dp(18), 0, dp(12))
