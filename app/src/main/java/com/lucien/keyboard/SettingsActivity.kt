@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
-import android.view.Gravity
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
 
@@ -26,7 +25,7 @@ class SettingsActivity : Activity() {
             setTextColor(Color.rgb(25, 42, 65))
         })
         content.addView(TextView(this).apply {
-            text = "GLASS · OnePlus Ace 6T · Version 0.3"
+            text = "GLASS · OnePlus Ace 6T · Version 0.4"
             textSize = 13f
             setTextColor(Color.rgb(83, 105, 130))
             setPadding(0, dp(4), 0, dp(18))
@@ -56,8 +55,50 @@ class SettingsActivity : Activity() {
         }
         content.addView(modes)
 
+        section(content, "触觉反馈")
+        val hapticsSwitch = Switch(this).apply {
+            text = "开启按键震动"
+            textSize = 16f
+            isChecked = Prefs.hapticsEnabled(this@SettingsActivity)
+            setOnCheckedChangeListener { _, checked ->
+                Prefs.setHapticsEnabled(this@SettingsActivity, checked)
+            }
+        }
+        content.addView(hapticsSwitch)
+
+        slider(content, "震动强度", "haptic_intensity", 0, 100, 55, "%")
+        slider(content, "震动时长", "haptic_duration", 5, 60, 18, " ms")
+
+        val styleLabel = TextView(this).apply {
+            text = "反馈手感"
+            textSize = 15f
+            setTextColor(Color.rgb(50, 68, 88))
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        content.addView(styleLabel)
+        val styles = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+        listOf("soft" to "轻柔细腻", "standard" to "标准反馈", "crisp" to "清脆明显").forEach { (value, label) ->
+            val radio = RadioButton(this).apply {
+                text = label
+                isChecked = Prefs.hapticStyle(this@SettingsActivity) == value
+            }
+            styles.addView(radio)
+            radio.setOnClickListener { Prefs.setHapticStyle(this@SettingsActivity, value) }
+        }
+        content.addView(styles)
+
+        actionButton(content, "测试震动") {
+            if (!Prefs.hapticsEnabled(this)) {
+                Toast.makeText(this, "请先开启按键震动", Toast.LENGTH_SHORT).show()
+            } else if (Prefs.hapticIntensity(this) <= 0) {
+                Toast.makeText(this, "请将震动强度调高", Toast.LENGTH_SHORT).show()
+            } else {
+                Haptics.perform(this)
+            }
+        }
+
         content.addView(TextView(this).apply {
-            text = "设置会自动保存。切换到其他输入框再返回，即可应用最新尺寸和布局。\n\n支持按住删除键连续删除，并提供按键触感反馈。当前版本仍提供基础英文 QWERTY 输入；中文拼音、候选词和完整符号层尚未实现。"
+            text = "提示：震动效果受手机马达和系统设置影响。部分设备不支持精细的振幅控制，但仍可提供基础震动。设置会自动保存。切换到其他输入框再返回，即可应用最新键盘设置。\n\n当前版本仍提供基础英文 QWERTY 输入；中文拼音、候选词和完整符号层尚未实现。"
             textSize = 13f
             setTextColor(Color.rgb(90, 105, 122))
             setPadding(0, dp(18), 0, dp(12))
