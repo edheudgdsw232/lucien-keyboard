@@ -42,12 +42,6 @@ class LucienImeService : InputMethodService() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    private fun blurAvailable(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
-        val manager = getSystemService(WindowManager::class.java) ?: return false
-        return manager.isCrossWindowBlurEnabled
-    }
-
     private fun applyGlassWindow() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val imeWindow = window?.window ?: return
