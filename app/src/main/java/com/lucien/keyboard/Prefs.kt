@@ -19,6 +19,20 @@ object Prefs {
         c.getSharedPreferences(FILE, 0).edit().putString("mode", v).apply()
     }
 
+    fun isFloating(c: Context) =
+        c.getSharedPreferences(FILE, 0).getBoolean("floating_mode", false)
+
+    fun setFloating(c: Context, enabled: Boolean) {
+        c.getSharedPreferences(FILE, 0).edit().putBoolean("floating_mode", enabled).apply()
+    }
+
+    fun predictionsEnabled(c: Context) =
+        c.getSharedPreferences(FILE, 0).getBoolean("predictions_enabled", true)
+
+    fun setPredictionsEnabled(c: Context, enabled: Boolean) {
+        c.getSharedPreferences(FILE, 0).edit().putBoolean("predictions_enabled", enabled).apply()
+    }
+
     fun hapticsEnabled(c: Context) =
         c.getSharedPreferences(FILE, 0).getBoolean("haptics_enabled", true)
 
