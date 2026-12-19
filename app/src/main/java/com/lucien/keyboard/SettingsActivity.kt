@@ -25,7 +25,7 @@ class SettingsActivity : Activity() {
             setTextColor(Color.rgb(25, 42, 65))
         })
         content.addView(TextView(this).apply {
-            text = "LIQUID GLASS · OnePlus Ace 6T · Version 0.9.0"
+            text = "LIQUID GLASS · OnePlus Ace 6T · Version 0.11.0"
             textSize = 13f
             setTextColor(Color.rgb(83, 105, 130))
             setPadding(0, dp(4), 0, dp(18))
@@ -138,7 +138,7 @@ class SettingsActivity : Activity() {
         }
 
         content.addView(TextView(this).apply {
-            text = "悬浮模式：点击键盘候选栏右侧按钮切换；拖动顶部把手移动；双指在把手区域缩放。固定与悬浮模式共用同一玻璃面板，避免输入法窗口额外铺出一层不同模糊的玻璃。不同 Android 厂商对输入法窗口的定位和缩放有系统限制，最终以 Ace 6T 真机测试为准。修改尺寸后重新调出键盘即可应用。"
+            text = "悬浮模式可在此处开启或关闭；悬浮状态下拖动顶部把手移动，双指在把手区域缩放。固定与悬浮模式共用同一玻璃面板。语言切换：短按空格正常输入空格，长按空格选择 English、Français 或简体中文拼音。中文拼音候选支持左右滑动。不同 Android 厂商对输入法窗口的定位和缩放有系统限制，最终以 Ace 6T 真机测试为准。修改尺寸后重新调出键盘即可应用。"
             textSize = 13f
             setTextColor(Color.rgb(90, 105, 122))
             setPadding(0, dp(18), 0, dp(12))
