@@ -24,7 +24,7 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
-          profile: Pixel 6
+          profile: pixel_7_pro
           disable-animations: true
           script: |
             adb install -r app/build/outputs/apk/debug/app-debug.apk
