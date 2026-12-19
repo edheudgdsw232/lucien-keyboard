@@ -25,7 +25,7 @@ class SettingsActivity : Activity() {
             setTextColor(Color.rgb(25, 42, 65))
         })
         content.addView(TextView(this).apply {
-            text = "GLASS · OnePlus Ace 6T · Version 0.6"
+            text = "GLASS · OnePlus Ace 6T · Version 0.6.1"
             textSize = 13f
             setTextColor(Color.rgb(83, 105, 130))
             setPadding(0, dp(4), 0, dp(18))
@@ -42,8 +42,8 @@ class SettingsActivity : Activity() {
         slider(content, "键盘背景不透明度", "panel_opacity", 85, 100, 98, "%")
         slider(content, "按键不透明度", "key_opacity", 80, 100, 97, "%")
         slider(content, "按键圆角", "key_radius", 10, 24, 18, " dp")
-        slider(content, "键盘宽度", "width", 60, 100, 100, "%")
-        slider(content, "键盘高度", "height", 80, 110, 90, "%")
+        slider(content, "键盘宽度", "width", 50, 100, 100, "%")
+        slider(content, "键盘高度", "height", 70, 130, 90, "%")
 
         section(content, "键盘布局")
         val modes = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
@@ -100,7 +100,7 @@ class SettingsActivity : Activity() {
         }
 
         content.addView(TextView(this).apply {
-            text = "提示：震动效果受手机马达和系统设置影响。部分设备不支持精细的振幅控制，但仍可提供基础震动。设置会自动保存。切换到其他输入框再返回，即可应用最新键盘设置。\n\n当前版本仍提供基础英文 QWERTY 输入；中文拼音、候选词和完整符号层尚未实现。"
+            text = "提示：震动效果受手机马达和系统设置影响。部分设备不支持精细的振幅控制，但仍可提供基础震动。设置会自动保存。调整后返回聊天页面，重新调出键盘即可应用最新尺寸；高度调节范围已扩大。\n\n当前版本仍提供基础英文 QWERTY 输入；中文拼音、候选词和完整符号层尚未实现。"
             textSize = 13f
             setTextColor(Color.rgb(90, 105, 122))
             setPadding(0, dp(18), 0, dp(12))
