@@ -19,7 +19,11 @@ object PinyinEngine {
     }
     private data class Path(val text: String, val score: Double)
 
-    @Volatile private var index = TreeMap<String, List<Entry>>()
+    private data class Lexicon(
+        val exact: TreeMap<String, List<Entry>>,
+        val shortcuts: Map<String, List<Entry>>
+    )
+    @Volatile private var lexicon = Lexicon(TreeMap(), emptyMap())
     @Volatile var isReady: Boolean = false
         private set
 
@@ -35,27 +39,50 @@ object PinyinEngine {
     fun load(reader: Reader): Int {
         if (isReady) {
             reader.close()
-            return index.values.sumOf { it.size }
+            return lexicon.exact.values.sumOf { it.size }
         }
         val groups = HashMap<String, MutableMap<String, Entry>>()
+        val shortcuts = HashMap<String, MutableList<Entry>>()
+        val syllableSeparator = Regex("\\s+")
         reader.buffered().useLines { lines ->
             lines.forEach { line ->
                 val cols = line.split('\t', limit = 3)
                 if (cols.size != 3) return@forEach
                 val word = cols[0].trim()
-                val key = normalize(cols[1])
+                val syllables = cols[1].trim().split(syllableSeparator).map(::normalize).filter { it.isNotEmpty() }
+                val key = syllables.joinToString("")
                 val weight = cols[2].trim().toIntOrNull() ?: return@forEach
                 if (word.isEmpty() || key.isEmpty()) return@forEach
                 val entry = Entry(word, weight.coerceAtLeast(0))
                 val group = groups.getOrPut(key) { HashMap() }
                 val previous = group[word]
                 if (previous == null || entry.weight > previous.weight) group[word] = entry
+                // A pronunciation can be entered in full or by the initial of each
+                // syllable, including conventional zh/ch/sh two-letter initials.
+                // Build mixed spellings too (ni m, n men, xi h n, etc.).
+                if (syllables.size <= 4) {
+                    var variants = setOf("")
+                    for (syllable in syllables) {
+                        val forms = mutableSetOf(syllable, syllable.take(1))
+                        if (syllable.startsWith("zh") || syllable.startsWith("ch") || syllable.startsWith("sh")) {
+                            forms.add(syllable.take(2))
+                        }
+                        variants = variants.flatMap { prefix -> forms.map { prefix + it } }.toSet()
+                    }
+                    for (variant in variants) if (variant != key) {
+                        shortcuts.getOrPut(variant) { ArrayList() }.add(entry)
+                    }
+                }
             }
         }
         require(groups.isNotEmpty()) { "Pinyin dictionary is empty" }
         val built = TreeMap<String, List<Entry>>()
         groups.forEach { (key, group) -> built[key] = group.values.sortedWith(exactOrder) }
-        index = built
+        val shortIndex = HashMap<String, List<Entry>>(shortcuts.size)
+        for ((key, entries) in shortcuts) {
+            shortIndex[key] = entries.sortedWith(exactOrder).distinctBy { it.text }.take(256)
+        }
+        lexicon = Lexicon(built, shortIndex)
         isReady = true
         return built.values.sumOf { it.size }
     }
@@ -63,19 +90,32 @@ object PinyinEngine {
     fun suggest(input: String, limit: Int = 6): List<String> {
         val key = normalize(input)
         if (key.isEmpty() || limit <= 0) return emptyList()
-        val snapshot = index
-        if (snapshot.isEmpty()) return emptyList()
+        val snapshot = lexicon
+        if (snapshot.exact.isEmpty()) return emptyList()
 
-        // In particular ni, min, da, nv and lv never get drowned out by
-        // unrelated words whose pronunciations merely start with those letters.
-        snapshot[key]?.let { exact -> return exact.take(limit).map { it.text } }
+        val exact = snapshot.exact[key].orEmpty()
+        val shorthand = snapshot.shortcuts[key].orEmpty()
+        // n, m and ng are real interjections, but when entering a single
+        // initial the common characters for all matching syllables come first.
+        val initialOnly = (key.length == 1 && key[0] !in "aeiou") || key in setOf("zh", "ch", "sh")
+        if (initialOnly) {
+            val direct = (exact + shorthand).sortedWith(exactOrder).distinctBy { it.text }
+            if (direct.isNotEmpty()) return direct.take(limit).map { it.text }
+        }
+        // A complete Pinyin reading such as ni/da/min/lv keeps its exact
+        // characters ahead of every shortened phrase that happens to match.
+        if (exact.any { it.single }) return exact.take(limit).map { it.text }
 
-        // For an unlisted continuous phrase, try real complete syllable/word
-        // combinations before offering longer prefix completions.
-        val combined = if (key.length >= 4) compose(key, snapshot) else emptyList()
-        if (combined.size >= limit) return combined.take(limit)
-        val partial = prefixMatches(key, snapshot, minOf(160, limit))
-        return (combined + partial).distinct().take(limit)
+        val direct = (exact + shorthand).distinctBy { it.text }.map { it.text }
+        if (direct.size >= minOf(limit, 36)) return direct.take(limit)
+        val full = if (key.length >= 2) compose(key, snapshot, false) else emptyList()
+        val combined = if (full.isNotEmpty()) full else if (key.length >= 2) compose(key, snapshot, true) else emptyList()
+        val results = (direct + combined).distinct()
+        if (results.size >= limit) return results.take(limit)
+        // A partial last syllable can still be completed by the full-Pinyin
+        // prefix matcher, even when no shortened dictionary form is present.
+        val partial = prefixMatches(key, snapshot.exact, minOf(160, limit))
+        return (results + partial).distinct().take(limit)
     }
 
     private fun prefixMatches(
@@ -104,7 +144,7 @@ object PinyinEngine {
         return queue.toList().sortedWith(order).map { it.text }
     }
 
-    private fun compose(key: String, snapshot: TreeMap<String, List<Entry>>): List<String> {
+    private fun compose(key: String, snapshot: Lexicon, allowShortcuts: Boolean): List<String> {
         if (key.length > 40) return emptyList()
         val beam = Array(key.length + 1) { mutableListOf<Path>() }
         beam[0].add(Path("", 0.0))
@@ -112,9 +152,15 @@ object PinyinEngine {
             if (beam[start].isEmpty()) continue
             val prefixes = beam[start].sortedByDescending { it.score }.distinctBy { it.text }.take(12)
             for (end in start + 1..minOf(key.length, start + 18)) {
-                val matches = snapshot[key.substring(start, end)] ?: continue
-                for (prefix in prefixes) for (entry in matches.take(4)) {
-                    val score = prefix.score + ln(entry.weight.toDouble() + 1.0) - 9.0
+                val part = key.substring(start, end)
+                val matches = (snapshot.exact[part].orEmpty().take(8) +
+                    if (allowShortcuts) snapshot.shortcuts[part].orEmpty().take(8) else emptyList())
+                    .distinctBy { it.text }.sortedWith(compareByDescending<Entry> { it.weight }).take(8)
+                if (matches.isEmpty()) continue
+                for (prefix in prefixes) for (entry in matches) {
+                    // Relative frequency plus a per-chunk cost avoids preferring
+                    // a long chain of unrelated high-frequency single characters.
+                    val score = prefix.score + ln(entry.weight.toDouble() + 1.0) - 13.8
                     beam[end].add(Path(prefix.text + entry.text, score))
                 }
                 if (beam[end].size > 120) {
