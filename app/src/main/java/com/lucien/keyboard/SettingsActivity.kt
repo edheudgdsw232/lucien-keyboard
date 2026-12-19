@@ -26,7 +26,7 @@ class SettingsActivity : Activity() {
             setTextColor(Color.rgb(25, 42, 65))
         })
         content.addView(TextView(this).apply {
-            text = "GLASS · OnePlus Ace 6T · Version 0.2"
+            text = "GLASS · OnePlus Ace 6T · Version 0.3"
             textSize = 13f
             setTextColor(Color.rgb(83, 105, 130))
             setPadding(0, dp(4), 0, dp(18))
@@ -42,7 +42,7 @@ class SettingsActivity : Activity() {
         section(content, "外观与尺寸")
         slider(content, "玻璃透明度", "opacity", 20, 100, 80, "%")
         slider(content, "键盘宽度", "width", 60, 100, 100, "%")
-        slider(content, "键盘高度", "height", 85, 155, 115, "%")
+        slider(content, "键盘高度", "height", 85, 120, 100, "%")
 
         section(content, "键盘布局")
         val modes = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
@@ -57,7 +57,7 @@ class SettingsActivity : Activity() {
         content.addView(modes)
 
         content.addView(TextView(this).apply {
-            text = "设置会自动保存。切换到其他输入框再返回，即可应用最新尺寸和布局。\n\n当前版本提供基础英文 QWERTY 输入；中文拼音、候选词和完整符号层尚未实现。"
+            text = "设置会自动保存。切换到其他输入框再返回，即可应用最新尺寸和布局。\n\n支持按住删除键连续删除，并提供按键触感反馈。当前版本仍提供基础英文 QWERTY 输入；中文拼音、候选词和完整符号层尚未实现。"
             textSize = 13f
             setTextColor(Color.rgb(90, 105, 122))
             setPadding(0, dp(18), 0, dp(12))
