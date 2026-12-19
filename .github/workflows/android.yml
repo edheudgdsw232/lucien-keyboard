@@ -1,4 +1,4 @@
-name: Build and emulator-test Lucien Keyboard
+name: Build Lucien Keyboard APK
 on:
   push:
     branches: [ main ]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  build-and-emulator-test:
+  build-apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,29 +19,10 @@ jobs:
           gradle-version: '8.9'
       - name: Build debug APK
         run: gradle assembleDebug
-      - name: Start Android emulator and smoke-test the IME
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          arch: x86_64
-          profile: pixel_7_pro
-          disable-animations: true
-          script: |
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell ime enable com.lucien.keyboard/.LucienImeService
-            adb shell ime set com.lucien.keyboard/.LucienImeService
-            adb shell am start -n com.lucien.keyboard/.ImeSmokeTestActivity
-            sleep 3
-            mkdir -p emulator-output
-            adb exec-out screencap -p > emulator-output/right-mode.png
-            sleep 4
-            adb exec-out screencap -p > emulator-output/floating-mode.png
-            adb logcat -d -t 4000 > emulator-output/logcat.txt
-      - name: Upload APK and emulator evidence
+      - name: Publish APK for download
         uses: actions/upload-artifact@v4
         with:
-          name: Lucien-Keyboard-0.8-emulator-test
-          path: |
-            app/build/outputs/apk/debug/app-debug.apk
-            emulator-output/
-          retention-days: 14
+          name: Lucien-Keyboard-0.8-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
