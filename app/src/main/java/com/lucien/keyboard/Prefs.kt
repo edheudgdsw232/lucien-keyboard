@@ -20,10 +20,10 @@ object Prefs {
     }
 
     fun isFloating(c: Context) =
-        c.getSharedPreferences(FILE, 0).getBoolean("floating_mode", false)
+        c.getSharedPreferences(FILE, 0).getBoolean("floating_mode_v14", true)
 
     fun setFloating(c: Context, enabled: Boolean) {
-        c.getSharedPreferences(FILE, 0).edit().putBoolean("floating_mode", enabled).apply()
+        c.getSharedPreferences(FILE, 0).edit().putBoolean("floating_mode_v14", enabled).apply()
     }
 
     fun language(c: Context) =
