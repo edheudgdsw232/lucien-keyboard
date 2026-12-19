@@ -9,16 +9,28 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.math.max
+import kotlin.math.min
 
 class LucienImeService : InputMethodService() {
     private val deleteHandler = Handler(Looper.getMainLooper())
     private var deleting = false
+    private var candidateRow: LinearLayout? = null
+    private var keyboardPanel: LinearLayout? = null
+    private var rootFrame: FrameLayout? = null
+    private var floating = false
+    private var dragX = 0f
+    private var dragY = 0f
+    private var startTranslationX = 0f
+    private var startTranslationY = 0f
+    private var panelScale = 1f
 
     private val repeatDelete = object : Runnable {
         override fun run() {
@@ -28,8 +40,7 @@ class LucienImeService : InputMethodService() {
         }
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun blurAvailable(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
@@ -37,11 +48,6 @@ class LucienImeService : InputMethodService() {
         return manager.isCrossWindowBlurEnabled
     }
 
-    /**
-     * Ask Android to blur the apps behind the IME window.
-     * This is real system window blur, not a blurred bitmap or a fake translucent tint.
-     * Devices/system builds that disable cross-window blur fall back to a more opaque glass.
-     */
     private fun applyGlassWindow() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val imeWindow = window?.window ?: return
@@ -68,7 +74,6 @@ class LucienImeService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         applyGlassWindow()
-        // Rebuild only when the keyboard is shown, so changes made in Settings are applied.
         setInputView(buildKeyboard())
     }
 
@@ -84,21 +89,21 @@ class LucienImeService : InputMethodService() {
     }
 
     private fun buildKeyboard(): View {
-        val blurOn = blurAvailable() &&
-            Prefs.get(this, "blur_radius", 38).coerceIn(0, 60) > 0
+        floating = Prefs.isFloating(this)
+        panelScale = 1f
+        val blurOn = blurAvailable() && Prefs.get(this, "blur_radius", 38).coerceIn(0, 60) > 0
         val panelOpacity = Prefs.get(this, "panel_opacity", 62).coerceIn(45, 95)
         val keyOpacity = Prefs.get(this, "key_opacity", 94).coerceIn(78, 100)
-        val keyRadius = Prefs.get(this, "key_radius", 13).coerceIn(8, 20)
+        val keyRadius = Prefs.get(this, "key_radius", 13).coerceIn(8, 24)
         val widthPercent = Prefs.get(this, "width", 100).coerceIn(60, 100)
         val heightPercent = Prefs.get(this, "height", 95).coerceIn(75, 125)
         val mode = Prefs.mode(this)
-        val density = resources.displayMetrics.density
 
-        // Wider, lower keycaps: the shape is a rounded rectangle, not a pill.
-        val keyHeight = dp((38f * heightPercent / 100f).toInt().coerceIn(29, 48))
-        val modeWidthFactor = if (mode == "full") 1f else 0.82f
-        val panelWidth = (resources.displayMetrics.widthPixels *
-            widthPercent / 100f * modeWidthFactor).toInt()
+        val keyHeight = dp((36f * heightPercent / 100f).toInt().coerceIn(29, 47))
+        val modeWidthFactor = when (mode) { "left", "right" -> 0.82f; else -> 1f }
+        val floatWidthFactor = if (floating) 0.88f else 1f
+        val panelWidth = (resources.displayMetrics.widthPixels * widthPercent / 100f *
+            modeWidthFactor * floatWidthFactor).toInt()
 
         val frame = FrameLayout(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
@@ -107,25 +112,68 @@ class LucienImeService : InputMethodService() {
                 FrameLayout.LayoutParams.WRAP_CONTENT
             )
         }
-
-        val panelGravity = when (mode) {
-            "left" -> Gravity.BOTTOM or Gravity.START
-            "right" -> Gravity.BOTTOM or Gravity.END
-            else -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        }
+        rootFrame = frame
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(4), dp(5), dp(4), dp(5))
-            // If system blur is unavailable, use a stronger tint rather than exposing
-            // crisp app icons through the keyboard.
+            setPadding(dp(5), dp(5), dp(5), dp(6))
             background = panelBackground(if (blurOn) panelOpacity else maxOf(panelOpacity, 91))
+            elevation = dp(5).toFloat()
             layoutParams = FrameLayout.LayoutParams(
                 panelWidth,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
-                panelGravity
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             )
+        }
+        keyboardPanel = panel
+
+        val suggestions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(3), 0, dp(3), dp(2))
+        }
+        candidateRow = suggestions
+        panel.addView(suggestions, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(34)
+        ))
+        refreshCandidates()
+
+        if (floating) {
+            val handle = TextView(this).apply {
+                text = "⠿     Lucien Keyboard                         ⤢"
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(92, 108, 130))
+                background = rounded(Color.argb(70, 255, 255, 255), dp(14))
+                setOnTouchListener { view, event ->
+                    handleFloatingTouch(view, event)
+                }
+            }
+            panel.addView(handle, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(27)
+            ))
+        } else {
+            val modeBar = LinearLayout(this).apply {
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            }
+            val floatButton = TextView(this).apply {
+                text = "浮动  ↗"
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(75, 96, 122))
+                setPadding(dp(12), 0, dp(12), 0)
+                setOnClickListener {
+                    Prefs.setFloating(this@LucienImeService, true)
+                    setInputView(buildKeyboard())
+                }
+            }
+            modeBar.addView(floatButton, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(25)
+            ))
+            panel.addView(modeBar, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(27)
+            ))
         }
 
         val rows = listOf(
@@ -157,23 +205,20 @@ class LucienImeService : InputMethodService() {
                     isClickable = true
                     isFocusable = true
                     contentDescription = when (label) {
-                        "⌫" -> "Delete"
-                        "↵" -> "Enter"
-                        "⇧" -> "Shift"
-                        else -> label
+                        "⌫" -> "Delete"; "↵" -> "Enter"; "⇧" -> "Shift"; else -> label
                     }
                     setOnTouchListener { view, event ->
                         when (event.actionMasked) {
                             MotionEvent.ACTION_DOWN -> {
                                 view.animate().cancel()
-                                view.animate().scaleX(0.97f).scaleY(0.95f)
-                                    .alpha(0.82f).setDuration(45L).start()
+                                view.animate().scaleX(0.97f).scaleY(0.95f).alpha(0.82f)
+                                    .setDuration(35L).start()
                                 Haptics.perform(this@LucienImeService)
                                 if (label == "⌫") {
                                     deleting = true
                                     deleteOnce()
                                     deleteHandler.removeCallbacks(repeatDelete)
-                                    deleteHandler.postDelayed(repeatDelete, 300L)
+                                    deleteHandler.postDelayed(repeatDelete, 280L)
                                 } else {
                                     press(label)
                                 }
@@ -182,65 +227,164 @@ class LucienImeService : InputMethodService() {
                             MotionEvent.ACTION_UP -> {
                                 if (label == "⌫") stopContinuousDelete()
                                 view.animate().cancel()
-                                view.animate().scaleX(1f).scaleY(1f)
-                                    .alpha(1f).setDuration(65L).start()
+                                view.animate().scaleX(1f).scaleY(1f).alpha(1f)
+                                    .setDuration(55L).start()
                                 true
                             }
                             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_OUTSIDE -> {
                                 if (label == "⌫") stopContinuousDelete()
                                 view.animate().cancel()
-                                view.animate().scaleX(1f).scaleY(1f)
-                                    .alpha(1f).setDuration(55L).start()
+                                view.animate().scaleX(1f).scaleY(1f).alpha(1f)
+                                    .setDuration(45L).start()
                                 true
                             }
                             else -> true
                         }
                     }
                 }
-
                 val weight = when (label) {
                     "English" -> 3.8f
                     "?123", "↵", "⇧", "⌫" -> 1.35f
                     "☺" -> 1.15f
                     else -> 1f
                 }
-                val keyParams = LinearLayout.LayoutParams(0, keyHeight, weight)
-                keyParams.setMargins(dp(2), dp(2), dp(2), dp(2))
-                line.addView(key, keyParams)
+                val params = LinearLayout.LayoutParams(0, keyHeight, weight)
+                params.setMargins(dp(2), dp(2), dp(2), dp(2))
+                line.addView(key, params)
             }
             panel.addView(line, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                keyHeight + dp(4)
+                LinearLayout.LayoutParams.MATCH_PARENT, keyHeight + dp(4)
             ))
         }
 
+        val extraHeight = if (floating) dp(70) else 0
         frame.addView(panel)
+        frame.minimumHeight = panel.measuredHeight + extraHeight
+        if (floating) {
+            panel.translationY = -dp(42).toFloat()
+            panel.scaleX = panelScale
+            panel.scaleY = panelScale
+        }
         return frame
+    }
+
+    private fun handleFloatingTouch(view: View, event: MotionEvent): Boolean {
+        val detector = getScaleDetector()
+        detector.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                dragX = event.rawX
+                dragY = event.rawY
+                startTranslationX = keyboardPanel?.translationX ?: 0f
+                startTranslationY = keyboardPanel?.translationY ?: 0f
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (event.pointerCount == 1) {
+                    val panel = keyboardPanel ?: return true
+                    val root = rootFrame ?: return true
+                    panel.translationX = startTranslationX + event.rawX - dragX
+                    panel.translationY = (startTranslationY + event.rawY - dragY)
+                        .coerceIn(-dp(115).toFloat(), dp(8).toFloat())
+                    val maxX = max(0f, (root.width - panel.width * panel.scaleX) / 2f)
+                    panel.translationX = panel.translationX.coerceIn(-maxX, maxX)
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return true
+        }
+        return true
+    }
+
+    private var scaleDetector: ScaleGestureDetector? = null
+    private fun getScaleDetector(): ScaleGestureDetector {
+        if (scaleDetector == null) {
+            scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    val panel = keyboardPanel ?: return false
+                    panelScale = (panelScale * detector.scaleFactor).coerceIn(0.78f, 1.18f)
+                    panel.scaleX = panelScale
+                    panel.scaleY = panelScale
+                    return true
+                }
+            })
+        }
+        return scaleDetector!!
+    }
+
+    private fun refreshCandidates() {
+        val row = candidateRow ?: return
+        row.removeAllViews()
+        val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+        val prefix = before.takeLastWhile { it.isLetter() }
+        val suggestions = if (prefix.length >= 2) {
+            LocalPredictor.suggest(this, prefix, 3)
+        } else {
+            LocalPredictor.topWords(this, 3)
+        }
+        val shown = suggestions.ifEmpty { listOf("Teaching", "Teacher", "Thanks") }
+        shown.forEach { word ->
+            val item = TextView(this).apply {
+                text = word
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(48, 65, 87))
+                setPadding(dp(5), 0, dp(5), 0)
+                setOnClickListener { applySuggestion(word) }
+            }
+            row.addView(item, LinearLayout.LayoutParams(0, dp(32), 1f))
+        }
+        val toggle = TextView(this).apply {
+            text = if (floating) "固定" else "↗"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(61, 91, 125))
+            setPadding(dp(8), 0, dp(8), 0)
+            setOnClickListener {
+                Prefs.setFloating(this@LucienImeService, !floating)
+                setInputView(buildKeyboard())
+            }
+        }
+        row.addView(toggle, LinearLayout.LayoutParams(dp(42), dp(32)))
+    }
+
+    private fun applySuggestion(word: String) {
+        val connection = currentInputConnection ?: return
+        val before = connection.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+        val prefix = before.takeLastWhile { it.isLetter() }
+        if (prefix.isNotEmpty()) connection.deleteSurroundingText(prefix.length, 0)
+        connection.commitText(word, 1)
+        refreshCandidates()
+    }
+
+    private fun learnCurrentWord() {
+        val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
+        val word = before.trimEnd().takeLastWhile { it.isLetter() }.lowercase()
+        if (word.length >= 2) LocalPredictor.learn(this, word)
     }
 
     private fun panelBackground(opacity: Int) = GradientDrawable().apply {
         val alpha = (opacity * 255 / 100).coerceIn(0, 255)
         setColor(Color.argb(alpha, 224, 233, 247))
-        cornerRadius = 25 * resources.displayMetrics.density
-        setStroke(
-            (1 * resources.displayMetrics.density).toInt().coerceAtLeast(1),
-            Color.argb(190, 255, 255, 255)
-        )
+        cornerRadius = 27 * resources.displayMetrics.density
+        setStroke(dp(1), Color.argb(190, 255, 255, 255))
     }
 
     private fun keyBackground(opacity: Int, radius: Int) = GradientDrawable().apply {
         val alpha = (opacity * 255 / 100).coerceIn(0, 255)
         setColor(Color.argb(alpha, 252, 253, 255))
-        // Keep the radius proportional to key height so the keycaps stay rectangular.
         cornerRadius = radius * resources.displayMetrics.density
-        setStroke(
-            (1 * resources.displayMetrics.density).toInt().coerceAtLeast(1),
-            Color.argb(155, 255, 255, 255)
-        )
+        setStroke(dp(1), Color.argb(155, 255, 255, 255))
+    }
+
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = radius.toFloat()
     }
 
     private fun deleteOnce() {
         currentInputConnection?.deleteSurroundingText(1, 0)
+        refreshCandidates()
     }
 
     private fun stopContinuousDelete() {
@@ -254,18 +398,15 @@ class LucienImeService : InputMethodService() {
             "↵" -> {
                 val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
                 if (action != null && action != EditorInfo.IME_ACTION_NONE &&
-                    action != EditorInfo.IME_ACTION_UNSPECIFIED) {
-                    connection.performEditorAction(action)
-                } else {
-                    connection.commitText("\n", 1)
-                }
+                    action != EditorInfo.IME_ACTION_UNSPECIFIED) connection.performEditorAction(action)
+                else connection.commitText("\n", 1)
             }
-            "English" -> connection.commitText(" ", 1)
+            "English" -> { learnCurrentWord(); connection.commitText(" ", 1) }
             "⇧", "?123" -> { }
             "☺" -> connection.commitText("😊", 1)
-            "." -> connection.commitText(".", 1)
-            "," -> connection.commitText(",", 1)
+            ".", "," -> { learnCurrentWord(); connection.commitText(key, 1) }
             else -> connection.commitText(key, 1)
         }
+        refreshCandidates()
     }
 }
