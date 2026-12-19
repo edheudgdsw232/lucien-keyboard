@@ -4,7 +4,6 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
@@ -50,8 +49,6 @@ class LucienImeService : InputMethodService() {
         val mode = Prefs.mode(this)
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
-        // Compact, wider-looking keys: 42dp baseline instead of the previous 46dp
-        // and remove the old oversized height scaling.
         val rowHeight = dp((42 * heightPercent / 100f).toInt().coerceIn(38, 50))
         val panelWidth = (resources.displayMetrics.widthPixels * widthPercent / 100f).toInt()
 
@@ -111,7 +108,7 @@ class LucienImeService : InputMethodService() {
                         setOnTouchListener { view, event ->
                             when (event.actionMasked) {
                                 MotionEvent.ACTION_DOWN -> {
-                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    Haptics.perform(this@LucienImeService)
                                     deleting = true
                                     deleteOnce()
                                     deleteHandler.postDelayed(repeatDelete, 380L)
@@ -127,7 +124,7 @@ class LucienImeService : InputMethodService() {
                         }
                     } else {
                         setOnClickListener {
-                            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            Haptics.perform(this@LucienImeService)
                             press(label)
                         }
                     }
@@ -151,8 +148,6 @@ class LucienImeService : InputMethodService() {
         return frame
     }
 
-    // A light, translucent glass surface. Actual live wallpaper blur is controlled
-    // by Android/OEM window rendering and is not available to every IME window.
     private fun glassBackground(transparency: Int) = GradientDrawable().apply {
         val alpha = ((100 - transparency) * 2.0f + 35).toInt().coerceIn(45, 95)
         setColor(Color.argb(alpha, 238, 243, 252))
