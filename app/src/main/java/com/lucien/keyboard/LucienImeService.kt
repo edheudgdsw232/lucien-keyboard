@@ -92,8 +92,8 @@ class LucienImeService : InputMethodService() {
         floating = Prefs.isFloating(this)
         panelScale = 1f
         val blurOn = blurAvailable() && Prefs.get(this, "blur_radius", 38).coerceIn(0, 60) > 0
-        val panelOpacity = Prefs.get(this, "panel_opacity", 62).coerceIn(45, 95)
-        val keyOpacity = Prefs.get(this, "key_opacity", 94).coerceIn(78, 100)
+        val panelOpacity = Prefs.get(this, "panel_opacity", 48).coerceIn(25, 95)
+        val keyOpacity = Prefs.get(this, "key_opacity", 62).coerceIn(35, 100)
         val keyRadius = Prefs.get(this, "key_radius", 13).coerceIn(8, 24)
         val widthPercent = Prefs.get(this, "width", 100).coerceIn(60, 100)
         val heightPercent = Prefs.get(this, "height", 95).coerceIn(75, 125)
@@ -119,16 +119,22 @@ class LucienImeService : InputMethodService() {
         }
         rootFrame = frame
 
+        val panelGravity = when (mode) {
+            "left" -> Gravity.BOTTOM or Gravity.START
+            "right" -> Gravity.BOTTOM or Gravity.END
+            else -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        }
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(5), dp(5), dp(5), dp(6))
+            // One shared window blur field; translucent keycaps let the same blur show through.
             background = panelBackground(if (blurOn) panelOpacity else maxOf(panelOpacity, 91))
             elevation = dp(5).toFloat()
             layoutParams = FrameLayout.LayoutParams(
                 panelWidth,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                panelGravity
             )
         }
         keyboardPanel = panel
@@ -375,7 +381,7 @@ class LucienImeService : InputMethodService() {
 
     private fun keyBackground(opacity: Int, radius: Int) = GradientDrawable().apply {
         val alpha = (opacity * 255 / 100).coerceIn(0, 255)
-        setColor(Color.argb(alpha, 252, 253, 255))
+        setColor(Color.argb(alpha, 242, 247, 255))
         cornerRadius = radius * resources.displayMetrics.density
         setStroke(dp(1), Color.argb(155, 255, 255, 255))
     }
