@@ -39,7 +39,9 @@ class SettingsActivity : Activity() {
         }
 
         section(content, "外观与尺寸")
-        slider(content, "玻璃透明度", "opacity", 20, 100, 80, "%")
+        slider(content, "键盘背景不透明度", "panel_opacity", 85, 100, 95, "%")
+        slider(content, "按键不透明度", "key_opacity", 80, 100, 92, "%")
+        slider(content, "按键圆角", "key_radius", 10, 22, 15, " dp")
         slider(content, "键盘宽度", "width", 60, 100, 100, "%")
         slider(content, "键盘高度", "height", 85, 120, 100, "%")
 
