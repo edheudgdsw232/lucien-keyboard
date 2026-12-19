@@ -2,6 +2,16 @@
 
 Liquid-glass Android keyboard for OnePlus Ace 6T.
 
+## Version 0.12.0 — full-size offline Pinyin dictionary
+
+- Bundles 65,125 weighted pronunciation rows from the Apache-2.0 Android Pinyin IME / Rime pinyin-simp dictionary (16,472 distinct single characters).
+- Complete Pinyin syllables use exact frequency-ranked characters before any phrase, e.g. `ni` → 你, `da` → 打, `nv` → 女, `lv` → 率/绿/吕, `min` → 民/敏/闵/闽/珉.
+- Exact phrases such as `xihuanni` → 喜欢你 remain supported; simple continuous syllable/word segmentation helps when a full phrase is not listed.
+- Full exact candidate lists can be swiped horizontally, with additional batches rendered on demand. The lexicon loads off the UI thread.
+- Adds automated regression tests for coverage, ranking, and ü/v aliases.
+
+Dictionary source: [Rime pinyin-simp](https://github.com/rime/rime-pinyin-simp), derived from Android Pinyin IME. The original data, Apache-2.0 license, and attribution are bundled in the app assets.
+
 ## Version 0.11.1 — language synchronization hotfix
 
 - Android's selected input-method subtype now determines the active input language, candidate engine and spacebar label.
@@ -20,7 +30,7 @@ Liquid-glass Android keyboard for OnePlus Ace 6T.
 
 ## Chinese input scope
 
-This release improves phrase candidates using a bundled local lexicon. It is not yet a full Gboard-equivalent Pinyin engine: broad dictionary coverage, robust automatic syllable segmentation, context ranking, cloud sync, swipe input and voice input are not included. A full Rime/librime integration is a possible later engineering milestone because it requires native Android/NDK/JNI integration and bundled runtime dependencies.
+This release includes a substantially broader offline lexicon and basic continuous Pinyin segmentation. It is still not a Gboard-equivalent engine: advanced sentence/context ranking, fuzzy matching, Chinese personal frequency learning, cloud sync, swipe input and voice input are not included. A full Rime/librime integration is a possible later engineering milestone because it requires native Android/NDK/JNI integration and bundled runtime dependencies.
 
 ## Privacy
 
@@ -30,7 +40,7 @@ Learned English/French word frequencies are stored locally in app-private prefer
 
 GitHub Actions builds a debug APK on pushes to `main`.
 
-Open **Actions → Build Lucien Keyboard APK → latest successful run → Artifacts → Lucien-Keyboard-0.11.1-APK**.
+Open **Actions → Build Lucien Keyboard APK → latest successful run → Artifacts → Lucien-Keyboard-0.12-APK**.
 
 Install the APK on Android, then enable and select Lucien Keyboard in system input settings.
 
