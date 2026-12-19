@@ -14,8 +14,10 @@ import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.app.AlertDialog
 import kotlin.math.max
 import kotlin.math.min
 
@@ -33,6 +35,9 @@ class LucienImeService : InputMethodService() {
     private var panelScale = 1f
     private var pinyinBuffer = ""
     private var symbolsPage = 0
+    private var spaceLongPressed = false
+    private val spaceHandler = Handler(Looper.getMainLooper())
+    private var spaceLongPressTask: Runnable? = null
 
     private val repeatDelete = object : Runnable {
         override fun run() {
@@ -88,6 +93,8 @@ class LucienImeService : InputMethodService() {
     override fun onDestroy() {
         stopContinuousDelete()
         deleteHandler.removeCallbacksAndMessages(null)
+        spaceLongPressTask?.let { spaceHandler.removeCallbacks(it) }
+        spaceHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 
@@ -145,18 +152,29 @@ class LucienImeService : InputMethodService() {
 
         val suggestions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
             setPadding(dp(3), 0, dp(3), dp(2))
         }
         candidateRow = suggestions
-        panel.addView(suggestions, LinearLayout.LayoutParams(
+        val candidateScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = false
+            clipToPadding = false
+            clipChildren = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(suggestions, HorizontalScrollView.LayoutParams(
+                HorizontalScrollView.LayoutParams.WRAP_CONTENT,
+                HorizontalScrollView.LayoutParams.MATCH_PARENT
+            ))
+        }
+        panel.addView(candidateScroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(34)
         ))
         refreshCandidates()
 
         if (floating) {
             val handle = TextView(this).apply {
-                text = "⠿     Lucien Keyboard                         ⤢"
+                text = "⠿   Lucien Keyboard"
                 textSize = 11f
                 gravity = Gravity.CENTER
                 setTextColor(Color.rgb(92, 108, 130))
@@ -166,27 +184,6 @@ class LucienImeService : InputMethodService() {
                 }
             }
             panel.addView(handle, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(27)
-            ))
-        } else {
-            val modeBar = LinearLayout(this).apply {
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            }
-            val floatButton = TextView(this).apply {
-                text = "浮动  ↗"
-                textSize = 11f
-                gravity = Gravity.CENTER
-                setTextColor(Color.rgb(75, 96, 122))
-                setPadding(dp(12), 0, dp(12), 0)
-                setOnClickListener {
-                    Prefs.setFloating(this@LucienImeService, true)
-                    setInputView(buildKeyboard())
-                }
-            }
-            modeBar.addView(floatButton, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(25)
-            ))
-            panel.addView(modeBar, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(27)
             ))
         }
@@ -239,7 +236,16 @@ class LucienImeService : InputMethodService() {
                                 view.animate().scaleX(0.97f).scaleY(0.95f).alpha(0.82f)
                                     .setDuration(35L).start()
                                 Haptics.perform(this@LucienImeService)
-                                if (label == "⌫") {
+                                if (isSpaceLabel(label)) {
+                                    spaceLongPressed = false
+                                    spaceLongPressTask?.let { spaceHandler.removeCallbacks(it) }
+                                    val task = Runnable {
+                                        spaceLongPressed = true
+                                        showLanguagePicker()
+                                    }
+                                    spaceLongPressTask = task
+                                    spaceHandler.postDelayed(task, 450L)
+                                } else if (label == "⌫") {
                                     deleting = true
                                     deleteOnce()
                                     deleteHandler.removeCallbacks(repeatDelete)
@@ -250,6 +256,10 @@ class LucienImeService : InputMethodService() {
                                 true
                             }
                             MotionEvent.ACTION_UP -> {
+                                if (isSpaceLabel(label)) {
+                                    spaceLongPressTask?.let { spaceHandler.removeCallbacks(it) }
+                                    if (!spaceLongPressed) press("SPACE")
+                                }
                                 if (label == "⌫") stopContinuousDelete()
                                 view.animate().cancel()
                                 view.animate().scaleX(1f).scaleY(1f).alpha(1f)
@@ -257,6 +267,7 @@ class LucienImeService : InputMethodService() {
                                 true
                             }
                             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_OUTSIDE -> {
+                                if (isSpaceLabel(label)) spaceLongPressTask?.let { spaceHandler.removeCallbacks(it) }
                                 if (label == "⌫") stopContinuousDelete()
                                 view.animate().cancel()
                                 view.animate().scaleX(1f).scaleY(1f).alpha(1f)
@@ -336,6 +347,23 @@ class LucienImeService : InputMethodService() {
         return scaleDetector!!
     }
 
+    private fun isSpaceLabel(label: String): Boolean =
+        label == "English" || label == "Français" || label == "拼音"
+
+    private fun showLanguagePicker() {
+        val values = arrayOf("English", "Français", "简体中文拼音")
+        val codes = arrayOf("en", "fr", "zh")
+        AlertDialog.Builder(this)
+            .setTitle("切换输入语言")
+            .setItems(values) { _, which ->
+                Prefs.setLanguage(this, codes[which])
+                pinyinBuffer = ""
+                symbolsPage = 0
+                setInputView(buildKeyboard())
+            }
+            .show()
+    }
+
     private fun refreshCandidates() {
         val row = candidateRow ?: return
         row.removeAllViews()
@@ -349,26 +377,17 @@ class LucienImeService : InputMethodService() {
         suggestions.forEach { word ->
             val item = TextView(this).apply {
                 text = word
-                textSize = 13f
+                textSize = 14f
                 gravity = Gravity.CENTER
+                minWidth = dp(48)
                 setTextColor(Color.rgb(48, 65, 87))
-                setPadding(dp(5), 0, dp(5), 0)
+                setPadding(dp(10), 0, dp(10), 0)
                 setOnClickListener { applySuggestion(word) }
             }
-            row.addView(item, LinearLayout.LayoutParams(0, dp(32), 1f))
+            row.addView(item, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)
+            ))
         }
-        val toggle = TextView(this).apply {
-            text = if (floating) "固定" else "↗"
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(61, 91, 125))
-            setPadding(dp(8), 0, dp(8), 0)
-            setOnClickListener {
-                Prefs.setFloating(this@LucienImeService, !floating)
-                setInputView(buildKeyboard())
-            }
-        }
-        row.addView(toggle, LinearLayout.LayoutParams(dp(42), dp(32)))
     }
 
     private fun applySuggestion(word: String) {
@@ -442,18 +461,15 @@ class LucienImeService : InputMethodService() {
                     action != EditorInfo.IME_ACTION_UNSPECIFIED) connection.performEditorAction(action)
                 else connection.commitText("\n", 1)
             }
-            "English", "Français", "拼音" -> {
-                if (pinyinBuffer.isEmpty()) {
-                    val next = when (Prefs.language(this)) { "en" -> "fr"; "fr" -> "zh"; else -> "en" }
-                    Prefs.setLanguage(this, next)
-                    symbolsPage = 0
-                    setInputView(buildKeyboard())
-                    return
-                }
+            "SPACE" -> {
                 if (Prefs.language(this) == "zh" && pinyinBuffer.isNotEmpty()) {
                     val best = PinyinEngine.suggest(pinyinBuffer, 1).firstOrNull()
-                    if (best != null) { connection.setComposingText(best, 1); connection.finishComposingText() }
-                    else { connection.finishComposingText(); connection.commitText(" ", 1) }
+                    if (best != null) {
+                        connection.setComposingText(best, 1)
+                        connection.finishComposingText()
+                    } else {
+                        connection.finishComposingText()
+                    }
                     pinyinBuffer = ""
                 } else {
                     learnCurrentWord()
