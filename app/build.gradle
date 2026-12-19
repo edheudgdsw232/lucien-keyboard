@@ -10,6 +10,42 @@ android {
     kotlinOptions { jvmTarget = '17' }
 }
 
-dependencies {
-    testImplementation 'junit:junit:4.13.2'
+
+// A dependency-free, JVM-side regression check using the compiled production
+// Pinyin engine and the exact bundled dictionary, without downloading JUnit.
+tasks.register('checkPinyinEngine') {
+    dependsOn 'compileDebugKotlin'
+    doLast {
+        def classes = tasks.named('compileDebugKotlin').get().destinationDirectory.get().asFile
+        def classpath = [classes] + configurations.debugRuntimeClasspath.files.toList()
+        def urls = classpath.collect { it.toURI().toURL() } as URL[]
+        new URLClassLoader(urls, ClassLoader.getPlatformClassLoader()).withCloseable { loader ->
+            def engineClass = loader.loadClass('com.lucien.keyboard.PinyinEngine')
+            def engine = engineClass.getField('INSTANCE').get(null)
+            def load = engineClass.getMethod('load', java.io.Reader)
+            def suggest = engineClass.getMethod('suggest', String, Integer.TYPE)
+            def dictionary = file('src/main/assets/pinyin_simp.dict.yaml')
+            assert dictionary.isFile()
+            def count = dictionary.withReader('UTF-8') { reader -> load.invoke(engine, reader) }
+            assert count > 60000 : 'Missing full Pinyin dictionary'
+            def candidates = { String key, int limit -> (List) suggest.invoke(engine, key, limit) }
+            assert candidates('da', 1).first() == '打'
+            assert candidates('ni', 1).first() == '你'
+            assert candidates('ni', 10).every { it.length() == 1 }
+            assert candidates('nv', 1).first() == '女'
+            assert candidates('nv', 10) == candidates('nü', 10)
+            assert candidates('lv', 20) == candidates('lü', 20)
+            assert candidates('lv', 30).containsAll(['绿', '吕', '旅', '律'])
+            assert candidates('min', 80).containsAll(['民', '敏', '闽', '珉'])
+            assert !candidates('min', 80).contains('明')
+            assert !candidates('min', 80).contains('明天')
+            assert candidates('xi', Integer.MAX_VALUE).size() > 30
+            assert candidates('xu', 80).contains('序')
+            assert candidates('luo', 50).contains('罗')
+            assert candidates('xihuan', 10).contains('喜欢')
+            assert candidates('xihuanni', 10).contains('喜欢你')
+            assert !candidates('luoxumin', 20).isEmpty()
+            logger.lifecycle("Pinyin regression checks passed; indexed ${count} readings.")
+        }
+    }
 }
