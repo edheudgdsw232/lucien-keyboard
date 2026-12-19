@@ -20,7 +20,7 @@ The Chinese Pinyin dictionary in this build is a compact starter lexicon, not ye
 
 GitHub Actions builds a debug APK on every push to `main`.
 
-Open **Actions → Build Lucien Keyboard APK → latest successful run → Artifacts → Lucien-Keyboard-0.9-APK**.
+Open **Actions → Build Lucien Keyboard APK → latest successful run → Artifacts → Lucien-Keyboard-0.10-APK**.
 
 Install the APK on Android and enable/select Lucien Keyboard in system input settings.
 
