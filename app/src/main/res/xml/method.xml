@@ -1,1 +1,5 @@
-<input-method xmlns:android="http://schemas.android.com/apk/res/android"><subtype android:label="English" android:imeSubtypeLocale="en_US" android:imeSubtypeMode="keyboard"/></input-method>
+<input-method xmlns:android="http://schemas.android.com/apk/res/android">
+    <subtype android:label="English" android:imeSubtypeLocale="en_US" android:imeSubtypeMode="keyboard"/>
+    <subtype android:label="Français" android:imeSubtypeLocale="fr_FR" android:imeSubtypeMode="keyboard"/>
+    <subtype android:label="简体中文拼音" android:imeSubtypeLocale="zh_CN" android:imeSubtypeMode="keyboard"/>
+</input-method>
