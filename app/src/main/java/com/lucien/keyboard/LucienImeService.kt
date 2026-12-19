@@ -105,11 +105,16 @@ class LucienImeService : InputMethodService() {
         val panelWidth = (resources.displayMetrics.widthPixels * widthPercent / 100f *
             modeWidthFactor * floatWidthFactor).toInt()
 
+        val estimatedPanelHeight = dp(34 + 27 + 22) + (keyHeight + dp(4)) * 4
+        val extraHeight = if (floating) dp(78) else 0
         val frame = FrameLayout(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
+            clipChildren = false
+            clipToPadding = false
+            minimumHeight = estimatedPanelHeight + extraHeight
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT
+                estimatedPanelHeight + extraHeight
             )
         }
         rootFrame = frame
@@ -257,9 +262,7 @@ class LucienImeService : InputMethodService() {
             ))
         }
 
-        val extraHeight = if (floating) dp(70) else 0
         frame.addView(panel)
-        frame.minimumHeight = panel.measuredHeight + extraHeight
         if (floating) {
             panel.translationY = -dp(42).toFloat()
             panel.scaleX = panelScale
