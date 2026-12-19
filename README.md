@@ -2,6 +2,12 @@
 
 Liquid-glass Android keyboard for OnePlus Ace 6T.
 
+## Version 0.11.1 — language synchronization hotfix
+
+- Android's selected input-method subtype now determines the active input language, candidate engine and spacebar label.
+- Long-press space opens the Android input-method picker; select Lucien Keyboard's English, French or Chinese subtype. The settings screen uses the same picker.
+- Backspace clears the final Pinyin composing letter.
+
 ## Version 0.11.0 — input experience overhaul
 
 - Short-press the language-labeled spacebar to insert a real space.
@@ -24,7 +30,7 @@ Learned English/French word frequencies are stored locally in app-private prefer
 
 GitHub Actions builds a debug APK on pushes to `main`.
 
-Open **Actions → Build Lucien Keyboard APK → latest successful run → Artifacts → Lucien-Keyboard-0.11-APK**.
+Open **Actions → Build Lucien Keyboard APK → latest successful run → Artifacts → Lucien-Keyboard-0.11.1-APK**.
 
 Install the APK on Android, then enable and select Lucien Keyboard in system input settings.
 
