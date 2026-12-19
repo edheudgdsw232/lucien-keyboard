@@ -5,7 +5,7 @@ plugins {
 android {
     namespace 'com.lucien.keyboard'
     compileSdk 35
-    defaultConfig { applicationId 'com.lucien.keyboard'; minSdk 26; targetSdk 35; versionCode 12; versionName '0.12.0' }
+    defaultConfig { applicationId 'com.lucien.keyboard'; minSdk 26; targetSdk 35; versionCode 13; versionName '0.13.0' }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }
 }
@@ -45,6 +45,18 @@ tasks.register('checkPinyinEngine') {
             assert candidates('xihuan', 10).contains('喜欢')
             assert candidates('xihuanni', 10).contains('喜欢你')
             assert !candidates('luoxumin', 20).isEmpty()
+            assert candidates('n', 1).first() == '你'
+            assert candidates('n', 12).containsAll(['那', '呢', '能', '您'])
+            assert candidates('m', 1).first() == '没'
+            assert candidates('m', 12).containsAll(['吗', '么', '买', '们'])
+            assert candidates('nm', 5).containsAll(['你们', '那么'])
+            assert candidates('nmh', 10).contains('你们好')
+            assert candidates('nh', 10).containsAll(['你好', '您好'])
+            assert candidates('nim', 10).contains('你们')
+            assert candidates('nmen', 10).contains('你们')
+            assert candidates('xhn', 10).contains('喜欢你')
+            assert candidates('mybfzyd', 10).any { it.length() >= 7 }
+            assert candidates('woquni', 20).contains('我去你')
             logger.lifecycle("Pinyin regression checks passed; indexed ${count} readings.")
         }
     }
