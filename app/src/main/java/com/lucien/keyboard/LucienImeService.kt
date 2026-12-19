@@ -43,15 +43,26 @@ class LucienImeService : InputMethodService() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun applyGlassWindow() {
-        // The IME window remains transparent so only the keyboard panel
-        // draws a glass surface. This prevents a second full-width glass layer.
         val imeWindow = window?.window ?: return
-        imeWindow.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            imeWindow.setBackgroundBlurRadius(0)
+        val blurRadius = Prefs.get(this, "blur_radius", 48).coerceIn(0, 80)
+
+        // Android applies BLUR_BEHIND to the entire IME window, not an individual
+        // child view. Keep it for the docked keyboard only; in floating mode use
+        // a stronger frosted tint so a full-width blur slab cannot appear behind
+        // the smaller floating panel.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurRadius > 0 && !Prefs.isFloating(this)) {
+            imeWindow.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            imeWindow.setBackgroundBlurRadius(dp(blurRadius))
+            imeWindow.setDimAmount(0f)
+            imeWindow.setBackgroundDrawable(ColorDrawable(Color.argb(2, 224, 233, 247)))
+        } else {
+            imeWindow.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                imeWindow.setBackgroundBlurRadius(0)
+            }
+            imeWindow.setDimAmount(0f)
+            imeWindow.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         }
-        imeWindow.setDimAmount(0f)
-        imeWindow.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
     }
 
     override fun onCreateInputView(): View {
@@ -79,7 +90,8 @@ class LucienImeService : InputMethodService() {
     private fun buildKeyboard(): View {
         floating = Prefs.isFloating(this)
         panelScale = 1f
-        val panelOpacity = Prefs.get(this, "panel_opacity", 48).coerceIn(25, 95)
+        val savedPanelOpacity = Prefs.get(this, "panel_opacity", 48).coerceIn(25, 95)
+        val panelOpacity = if (floating) maxOf(savedPanelOpacity, 76) else savedPanelOpacity
         val keyOpacity = Prefs.get(this, "key_opacity", 62).coerceIn(35, 100)
         val keyRadius = Prefs.get(this, "key_radius", 13).coerceIn(8, 24)
         val widthPercent = Prefs.get(this, "width", 100).coerceIn(60, 100)
@@ -115,7 +127,7 @@ class LucienImeService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(5), dp(5), dp(5), dp(6))
-            // One shared window blur field; translucent keycaps let the same blur show through.
+            // A single rounded glass panel; keycaps remain translucent above it.
             background = panelBackground(panelOpacity)
             elevation = dp(5).toFloat()
             layoutParams = FrameLayout.LayoutParams(
