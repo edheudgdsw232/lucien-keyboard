@@ -12,7 +12,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
@@ -23,6 +22,8 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.max
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.min
 
 class LucienImeService : InputMethodService() {
@@ -41,10 +42,14 @@ class LucienImeService : InputMethodService() {
     private var startTranslationY = 0f
     private var panelScale = 1f
     private var pinyinBuffer = ""
+    private var latinTyping = false
     private var symbolsPage = 0
     private val spaceHandler = Handler(Looper.getMainLooper())
     private data class KeyTarget(val label: String, val view: TextView)
-    private data class KeyPress(var target: KeyTarget?, var held: Boolean = false, var timer: Runnable? = null)
+    private data class KeyPress(
+        var target: KeyTarget?, var held: Boolean = false, var timer: Runnable? = null,
+        val initialX: Float = 0f, val initialY: Float = 0f, val beganOnSpace: Boolean = false
+    )
     private val keyTargets = mutableListOf<KeyTarget>()
     private val keyPresses = HashMap<Int, KeyPress>()
     private var shifted = false
@@ -97,6 +102,7 @@ class LucienImeService : InputMethodService() {
         if (Prefs.language(this) == language) return false
         if (pinyinBuffer.isNotEmpty()) currentInputConnection?.finishComposingText()
         pinyinBuffer = ""
+        latinTyping = false
         symbolsPage = 0
         Prefs.setLanguage(this, language)
         return true
@@ -159,6 +165,7 @@ class LucienImeService : InputMethodService() {
         super.onStartInputView(info, restarting)
         syncLanguageFromSubtype(inputMethodManager.currentInputMethodSubtype)
         pinyinBuffer = ""
+        latinTyping = false
         symbolsPage = 0
         shifted = false
         applyGlassWindow()
@@ -191,6 +198,9 @@ class LucienImeService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        if (dragging) saveFloatingPosition()
+        dragging = false
+        pinching = false
         cancelAllKeyPresses()
         super.onFinishInputView(finishingInput)
     }
@@ -208,6 +218,7 @@ class LucienImeService : InputMethodService() {
         cancelAllKeyPresses()
         keyTargets.clear()
         dragging = false
+        pinching = false
         renderedNight = nightMode
         floating = Prefs.isFloating(this)
         panelScale = if (floating) Prefs.get(this, "float_scale", 100).coerceIn(85, 115) / 100f else 1f
@@ -228,7 +239,8 @@ class LucienImeService : InputMethodService() {
         val panelWidth = (resources.displayMetrics.widthPixels * widthPercent / 100f *
             modeWidthFactor * floatWidthFactor).toInt()
 
-        val estimatedPanelHeight = dp(34 + 28 + 12) + keyHeight * 4
+        // The idle panel has only the four key rows and its normal padding.
+        val estimatedPanelHeight = dp(9) + keyHeight * 4
         val screenHeight = dp(resources.configuration.screenHeightDp).coerceAtLeast(estimatedPanelHeight)
         val frameHeight = if (floating) screenHeight else estimatedPanelHeight
         val frame = FrameLayout(this).apply {
@@ -236,7 +248,8 @@ class LucienImeService : InputMethodService() {
             clipChildren = false
             clipToPadding = false
             minimumHeight = frameHeight
-            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, frameHeight)
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                if (floating) frameHeight else FrameLayout.LayoutParams.WRAP_CONTENT)
         }
         rootFrame = frame
 
@@ -262,35 +275,7 @@ class LucienImeService : InputMethodService() {
         }
         keyboardPanel = panel
 
-        // A dedicated handle is separate from the candidate and typing areas.
-        val toolbar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val handle = TextView(this).apply {
-            text = if (floating) "━━━" else ""
-            textSize = 15f
-            gravity = Gravity.CENTER
-            setTextColor(candidateText)
-            contentDescription = "Drag keyboard"
-            if (floating) setOnTouchListener { view, event -> handleFloatingTouch(view, event) }
-        }
-        val dockButton = TextView(this).apply {
-            text = if (floating) "固定" else "悬浮"
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setTextColor(candidateText)
-            contentDescription = if (floating) "Dock keyboard" else "Float keyboard"
-            setOnClickListener {
-                Prefs.setFloating(this@LucienImeService, !floating)
-                applyGlassWindow()
-                replaceKeyboard()
-            }
-        }
-        toolbar.addView(handle, LinearLayout.LayoutParams(0, dp(28), 1f))
-        toolbar.addView(dockButton, LinearLayout.LayoutParams(dp(54), dp(28)))
-        panel.addView(toolbar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(28)))
-
+        // No permanent toolbar. Move the floating panel using a spacebar drag.
         val suggestions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
@@ -298,6 +283,7 @@ class LucienImeService : InputMethodService() {
         }
         candidateRow = suggestions
         val candidateScroll = HorizontalScrollView(this).apply {
+            visibility = View.GONE
             isHorizontalScrollBarEnabled = false
             isFillViewport = false
             clipToPadding = false
@@ -388,6 +374,18 @@ class LucienImeService : InputMethodService() {
             LinearLayout.LayoutParams.WRAP_CONTENT))
         frame.addView(panel)
         if (floating) {
+            // A visible candidate strip grows upward; the bottom edge and all
+            // four key rows stay where the user's thumbs expect them.
+            panel.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+                val oldHeight = oldBottom - oldTop
+                val newHeight = bottom - top
+                if (frame === rootFrame && oldHeight > 0 && newHeight != oldHeight) {
+                    val (maxX, maxY) = floatBounds(frame, panel)
+                    panel.translationX = panel.translationX.coerceIn(0f, maxX)
+                    panel.translationY = (panel.translationY + (oldHeight - newHeight) * panel.scaleY).coerceIn(floatingMinY(maxY, panel), maxY)
+                    frame.invalidate()
+                }
+            }
             frame.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
                 if (frame === rootFrame && !dragging && panel.width > 0 && panel.height > 0 &&
                     (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop)) {
@@ -403,6 +401,11 @@ class LucienImeService : InputMethodService() {
             max(0f, root.height - panel.height * panel.scaleY))
     }
 
+    // Reserve only movement room (not a visible panel or touch area) above
+    // the idle keyboard, so the candidate row can always expand upward.
+    private fun floatingMinY(maxY: Float, panel: View): Float =
+        if (candidateScroller?.visibility == View.VISIBLE) 0f else minOf(maxY, dp(34) * panel.scaleY)
+
     private fun restoreFloatingPosition() {
         val panel = keyboardPanel ?: return
         val root = rootFrame ?: return
@@ -411,8 +414,10 @@ class LucienImeService : InputMethodService() {
         panel.scaleX = panelScale
         panel.scaleY = panelScale
         val (maxX, maxY) = floatBounds(root, panel)
+        val rowHeight = if (candidateScroller?.visibility == View.VISIBLE) dp(34) * panelScale else 0f
+        val compactMaxY = maxY + rowHeight
         panel.translationX = maxX * Prefs.get(this, "float_x", 500).coerceIn(0, 1000) / 1000f
-        panel.translationY = maxY * Prefs.get(this, "float_y", 950).coerceIn(0, 1000) / 1000f
+        panel.translationY = (compactMaxY * Prefs.get(this, "float_y", 950).coerceIn(0, 1000) / 1000f - rowHeight).coerceIn(floatingMinY(maxY, panel), maxY)
     }
 
     private fun moveFloating(x: Float, y: Float) {
@@ -420,7 +425,7 @@ class LucienImeService : InputMethodService() {
         val root = rootFrame ?: return
         val (maxX, maxY) = floatBounds(root, panel)
         panel.translationX = x.coerceIn(0f, maxX)
-        panel.translationY = y.coerceIn(0f, maxY)
+        panel.translationY = y.coerceIn(floatingMinY(maxY, panel), maxY)
         // Recompute the input region after each move. Do not reset the drag
         // position when Android traverses the transparent root.
         root.invalidate()
@@ -432,70 +437,83 @@ class LucienImeService : InputMethodService() {
         val root = rootFrame ?: return
         val (maxX, maxY) = floatBounds(root, panel)
         if (maxX > 0f) Prefs.set(this, "float_x", (1000f * panel.translationX / maxX).toInt())
-        if (maxY > 0f) Prefs.set(this, "float_y", (1000f * panel.translationY / maxY).toInt())
+        val rowHeight = if (candidateScroller?.visibility == View.VISIBLE) dp(34) * panelScale else 0f
+        if (maxY + rowHeight > 0f) Prefs.set(this, "float_y",
+            (1000f * (panel.translationY + rowHeight) / (maxY + rowHeight)).toInt().coerceIn(0, 1000))
         Prefs.set(this, "float_scale", (panelScale * 100).toInt())
     }
 
     private var dragging = false
-    private fun handleFloatingTouch(view: View, event: MotionEvent): Boolean {
-        val detector = getScaleDetector()
-        detector.onTouchEvent(event)
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                dragging = true
-                dragX = event.rawX
-                dragY = event.rawY
-                startTranslationX = keyboardPanel?.translationX ?: 0f
-                startTranslationY = keyboardPanel?.translationY ?: 0f
-                return true
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (event.pointerCount == 1 && !detector.isInProgress) {
-                    moveFloating(startTranslationX + event.rawX - dragX,
-                        startTranslationY + event.rawY - dragY)
-                }
-                return true
-            }
-            MotionEvent.ACTION_POINTER_UP -> {
-                val remaining = if (event.actionIndex == 0) 1 else 0
-                // Rebase the drag on the pointer that remains after pinching.
-                if (remaining < event.pointerCount) {
-                    dragX = event.rawX - event.getX(0) + event.getX(remaining)
-                    dragY = event.rawY - event.getY(0) + event.getY(remaining)
-                    startTranslationX = keyboardPanel?.translationX ?: 0f
-                    startTranslationY = keyboardPanel?.translationY ?: 0f
-                }
-                return true
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                dragging = false
-                saveFloatingPosition()
-                view.performClick()
-                return true
-            }
-        }
-        return true
+    private var pinching = false
+    private var dragPointer = -1
+    private var pinchSpan = 1f
+    private var pinchScale = 1f
+
+    private fun rawX(event: MotionEvent, index: Int): Float =
+        if (Build.VERSION.SDK_INT >= 29) event.getRawX(index)
+        else event.rawX + (event.getX(index) - event.x) * panelScale
+    private fun rawY(event: MotionEvent, index: Int): Float =
+        if (Build.VERSION.SDK_INT >= 29) event.getRawY(index)
+        else event.rawY + (event.getY(index) - event.y) * panelScale
+
+    private fun beginDrag(event: MotionEvent, index: Int, x: Float, y: Float) {
+        cancelAllKeyPresses()
+        dragging = true
+        pinching = false
+        dragPointer = event.getPointerId(index)
+        dragX = x
+        dragY = y
+        startTranslationX = keyboardPanel?.translationX ?: 0f
+        startTranslationY = keyboardPanel?.translationY ?: 0f
     }
 
-    private var scaleDetector: ScaleGestureDetector? = null
-    private fun getScaleDetector(): ScaleGestureDetector {
-        if (scaleDetector == null) {
-            scaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                override fun onScale(detector: ScaleGestureDetector): Boolean {
-                    val panel = keyboardPanel ?: return false
-                    val root = rootFrame ?: return false
+    private fun span(event: MotionEvent): Float =
+        hypot(rawX(event, 0) - rawX(event, 1), rawY(event, 0) - rawY(event, 1)).coerceAtLeast(1f)
+
+    private fun beginPinch(event: MotionEvent) {
+        cancelAllKeyPresses()
+        dragging = true
+        pinching = true
+        pinchSpan = span(event)
+        pinchScale = panelScale
+    }
+
+    private fun handleFloatingGesture(event: MotionEvent): Boolean {
+        if (!dragging) return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (event.pointerCount == 2) beginPinch(event)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (pinching && event.pointerCount >= 2) {
+                    val panel = keyboardPanel ?: return true
+                    val root = rootFrame ?: return true
                     val maxScale = minOf(1.15f,
                         root.width.toFloat() / panel.width.coerceAtLeast(1),
                         root.height.toFloat() / panel.height.coerceAtLeast(1)).coerceAtLeast(0.85f)
-                    panelScale = (panelScale * detector.scaleFactor).coerceIn(0.85f, maxScale)
+                    panelScale = (pinchScale * span(event) / pinchSpan).coerceIn(0.85f, maxScale)
                     panel.scaleX = panelScale
                     panel.scaleY = panelScale
                     moveFloating(panel.translationX, panel.translationY)
-                    return true
+                } else {
+                    val i = event.findPointerIndex(dragPointer)
+                    if (i >= 0) moveFloating(startTranslationX + rawX(event, i) - dragX,
+                        startTranslationY + rawY(event, i) - dragY)
                 }
-            })
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (event.pointerCount == 2) {
+                    val remaining = if (event.actionIndex == 0) 1 else 0
+                    beginDrag(event, remaining, rawX(event, remaining), rawY(event, remaining))
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                dragging = false
+                pinching = false
+                saveFloatingPosition()
+            }
         }
-        return scaleDetector!!
+        return true
     }
 
     private fun keyAt(area: LinearLayout, x: Float, y: Float): KeyTarget? {
@@ -555,16 +573,44 @@ class LucienImeService : InputMethodService() {
     }
 
     private fun handleKeyTouch(area: LinearLayout, event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            dragging = false
+            pinching = false
+        }
+        if (handleFloatingGesture(event)) return true
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) cancelAllKeyPresses()
                 val i = event.actionIndex
-                val state = KeyPress(null)
+                val target = keyAt(area, event.getX(i), event.getY(i))
+                val onSpace = target?.let { isSpaceLabel(it.label) } == true
+                // Two fingers beginning on the spacebar pinch. Two-thumb
+                // letter typing remains entirely independent.
+                if (floating && event.pointerCount == 2 && onSpace &&
+                    keyPresses.values.any { it.beganOnSpace && !it.held }) {
+                    beginPinch(event)
+                    return true
+                }
+                val state = KeyPress(null, initialX = rawX(event, i), initialY = rawY(event, i), beganOnSpace = onSpace)
                 keyPresses[event.getPointerId(i)] = state
-                setPressTarget(state, keyAt(area, event.getX(i), event.getY(i)))
+                setPressTarget(state, target)
                 if (state.target != null) Haptics.perform(this)
             }
             MotionEvent.ACTION_MOVE -> {
+                if (floating && event.pointerCount == 1) {
+                    val state = keyPresses[event.getPointerId(0)]
+                    if (state != null && state.beganOnSpace && !state.held) {
+                        val dx = rawX(event, 0) - state.initialX
+                        val dy = rawY(event, 0) - state.initialY
+                        // Deliberate movement from the spacebar, before the
+                        // stationary long-press timeout, moves the keyboard.
+                        if (abs(dy) >= dp(15) || abs(dx) >= dp(22)) {
+                            beginDrag(event, 0, state.initialX, state.initialY)
+                            handleFloatingGesture(event)
+                            return true
+                        }
+                    }
+                }
                 for (i in 0 until event.pointerCount) {
                     val state = keyPresses[event.getPointerId(i)] ?: continue
                     if (state.held) {
@@ -631,12 +677,16 @@ class LucienImeService : InputMethodService() {
         renderedCandidateCount = 0
         candidateScroller?.scrollTo(0, 0)
         val language = Prefs.language(this)
-        val prefix = if (language == "zh") pinyinBuffer else {
+        val prefix = if (language == "zh") pinyinBuffer else if (!latinTyping || !Prefs.predictionsEnabled(this)) "" else {
             val before = currentInputConnection?.getTextBeforeCursor(64, 0)?.toString().orEmpty()
             before.takeLastWhile { it.isLetter() }
         }
-        if (prefix.isEmpty()) return
+        if (prefix.isEmpty() || symbolsPage != 0) {
+            candidateScroller?.visibility = View.GONE
+            return
+        }
         if (language == "zh" && !PinyinEngine.isReady) {
+            candidateScroller?.visibility = View.VISIBLE
             row.addView(TextView(this).apply {
                 text = if (dictionaryLoadFailed) "拼音词库加载失败" else "正在加载拼音词库…"
                 textSize = 13f
@@ -648,6 +698,7 @@ class LucienImeService : InputMethodService() {
         }
         candidateWords = if (language == "zh") PinyinEngine.suggest(prefix, Int.MAX_VALUE)
             else LocalPredictor.suggest(this, prefix, 3, language)
+        candidateScroller?.visibility = if (candidateWords.isEmpty()) View.GONE else View.VISIBLE
         appendCandidatePage()
     }
 
@@ -684,6 +735,7 @@ class LucienImeService : InputMethodService() {
             val prefix = before.takeLastWhile { it.isLetter() }
             if (prefix.isNotEmpty()) connection.deleteSurroundingText(prefix.length, 0)
             connection.commitText(word, 1)
+            latinTyping = false
         }
         refreshCandidates()
     }
@@ -732,6 +784,7 @@ class LucienImeService : InputMethodService() {
 
     private fun press(key: String) {
         val connection = currentInputConnection ?: return
+        if (Prefs.language(this) != "zh") latinTyping = symbolsPage == 0 && key.length == 1 && key[0].isLetter()
         when (key) {
             "↵" -> {
                 if (Prefs.language(this) == "zh" && pinyinBuffer.isNotEmpty()) {
